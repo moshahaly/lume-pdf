@@ -81,7 +81,7 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
 
       <header className="app-bar">
         <button type="button" className="app-brand" onClick={() => goTo('home')} aria-label="Lume PDF home">
-          <Logo />
+          <Logo light />
         </button>
         <button type="button" className="app-bar-btn" onClick={openPicker}>
           <Upload size={16} strokeWidth={2.4} />
