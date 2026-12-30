@@ -1,0 +1,496 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import {
+  ArrowDown,
+  ArrowUp,
+  Circle,
+  Copy,
+  FilePlus2,
+  GripVertical,
+  Highlighter,
+  Image as ImageIcon,
+  Images,
+  Info,
+  LoaderCircle,
+  Minus,
+  MousePointer2,
+  MoveUpRight,
+  Pencil,
+  PenLine,
+  RotateCcw,
+  RotateCw,
+  Scissors,
+  Square,
+  StickyNote,
+  Trash2,
+  Type,
+} from 'lucide-react';
+import type {
+  FontKey,
+  PageMeta,
+} from '../types';
+import {
+  parsePageSelection,
+} from '../lib/geometry';
+import {
+  TEXT_COLORS,
+  HIGHLIGHT_COLORS,
+  PEN_COLORS,
+  SHAPE_STROKES,
+  SHAPE_FILLS,
+  ToolTile,
+  SwatchRow,
+  RangeField,
+  ActiveBanner,
+} from './ToolPanelShared';
+import type { ToolPanelProps } from './ToolPanelShared';
+
+/* ------------------------------------------------------------- Edit panel */
+
+export function EditPanel(props: ToolPanelProps) {
+  const imageInput = useRef<HTMLInputElement>(null);
+  const { insertMode, textStyle, shapeStyle } = props;
+
+  return (
+    <>
+      <p className="panel-intro">
+        Add clean overlays on top of the original page. Drag anything to move it. Double-click
+        text to rewrite it.
+      </p>
+
+      {insertMode !== 'select' && (
+        <ActiveBanner>
+          {insertMode === 'image'
+            ? 'Click the page to place your image.'
+            : insertMode === 'text'
+              ? 'Click the page to add a text box.'
+              : 'Drag on the page to draw. Press Esc when finished.'}{' '}
+          <kbd>Esc</kbd> to stop
+        </ActiveBanner>
+      )}
+
+      <div className="tool-grid">
+        <ToolTile icon={<MousePointer2 size={17} />} label="Select" active={insertMode === 'select'} onClick={() => props.onSetInsertMode('select')} />
+        <ToolTile icon={<Type size={17} />} label="Text" active={insertMode === 'text'} onClick={() => props.onSetInsertMode('text')} />
+        <ToolTile
+          icon={<ImageIcon size={17} />}
+          label="Image"
+          active={insertMode === 'image'}
+          onClick={() => (props.pendingImage ? props.onSetInsertMode('image') : imageInput.current?.click())}
+        />
+        <ToolTile icon={<Square size={17} />} label="Rectangle" active={insertMode === 'rect'} onClick={() => props.onSetInsertMode('rect')} />
+        <ToolTile icon={<Circle size={17} />} label="Ellipse" active={insertMode === 'ellipse'} onClick={() => props.onSetInsertMode('ellipse')} />
+        <ToolTile icon={<Minus size={17} />} label="Line" active={insertMode === 'line'} onClick={() => props.onSetInsertMode('line')} />
+        <ToolTile icon={<MoveUpRight size={17} />} label="Arrow" active={insertMode === 'arrow'} onClick={() => props.onSetInsertMode('arrow')} />
+        <ToolTile icon={<Pencil size={17} />} label="Draw" active={insertMode === 'draw'} onClick={() => props.onSetInsertMode('draw')} />
+      </div>
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg"
+        className="visually-hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) props.onPickImage(file);
+        }}
+      />
+
+      {props.pendingImage && (
+        <div className="pending-card">
+          <img src={props.pendingImage.dataUrl} alt="Image ready to place" />
+          <div>
+            <strong>Image ready</strong>
+            <span>{insertMode === 'image' ? 'Click the page to place it.' : 'Choose Image again to place it.'}</span>
+          </div>
+          <button
+            type="button"
+            className="mini-btn"
+            onClick={() => {
+              props.onClearPendingImage();
+              if (insertMode === 'image') props.onSetInsertMode('select');
+            }}
+          >
+            Remove
+          </button>
+        </div>
+      )}
+
+      <div className="panel-section">
+        <h3>Text style</h3>
+        <p className="section-hint">Used for the next text box you add.</p>
+        <div className="seg-control" role="group" aria-label="Text typeface">
+          {(
+            [
+              ['sans', 'Sans'],
+              ['serif', 'Serif'],
+              ['hand', 'Hand'],
+            ] as Array<[FontKey, string]>
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={textStyle.font === key ? 'is-active' : ''}
+              onClick={() => props.onTextStyle({ ...textStyle, font: key })}
+            >
+              <span className={`typeface-sample typeface-${key}`}>Aa</span>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="field-row">
+          <span className="field-label">Color</span>
+          <SwatchRow colors={TEXT_COLORS} value={textStyle.color} onChange={(color) => color && props.onTextStyle({ ...textStyle, color })} />
+        </div>
+        <RangeField
+          label="Size"
+          value={textStyle.fontSize}
+          min={9}
+          max={48}
+          step={1}
+          suffix=" pt"
+          onChange={(fontSize) => props.onTextStyle({ ...textStyle, fontSize })}
+        />
+      </div>
+
+      <div className="panel-section">
+        <h3>Shape style</h3>
+        <p className="section-hint">For rectangles, ellipses, lines, and arrows.</p>
+        <div className="field-row">
+          <span className="field-label">Stroke</span>
+          <SwatchRow colors={SHAPE_STROKES} value={shapeStyle.stroke} onChange={(stroke) => stroke && props.onShapeStyle({ ...shapeStyle, stroke })} />
+        </div>
+        <div className="field-row">
+          <span className="field-label">Fill</span>
+          <SwatchRow
+            colors={SHAPE_FILLS}
+            value={shapeStyle.fill}
+            allowClear
+            onChange={(fill) => props.onShapeStyle({ ...shapeStyle, fill })}
+          />
+        </div>
+        <RangeField
+          label="Stroke width"
+          value={shapeStyle.strokeWidth}
+          min={1}
+          max={10}
+          step={0.5}
+          suffix=" pt"
+          onChange={(strokeWidth) => props.onShapeStyle({ ...shapeStyle, strokeWidth })}
+        />
+        <RangeField
+          label="Opacity"
+          value={shapeStyle.opacity}
+          min={0.15}
+          max={1}
+          step={0.05}
+          onChange={(opacity) => props.onShapeStyle({ ...shapeStyle, opacity })}
+        />
+      </div>
+
+      <div className="tip-card">
+        <Pencil size={15} />
+        <p>
+          <strong>Quick edit:</strong> click any overlay to select it, drag to move it, or use the
+          floating buttons to duplicate and delete. Press <kbd>Del</kbd> to remove it.
+        </p>
+      </div>
+    </>
+  );
+}
+
+/* --------------------------------------------------------- Annotate panel */
+
+export function AnnotatePanel(props: ToolPanelProps) {
+  const { insertMode, drawStyle } = props;
+  return (
+    <>
+      <p className="panel-intro">
+        Highlight, draw, and leave notes for the people who read this next. Everything stays
+        editable until you download.
+      </p>
+
+      {insertMode !== 'select' && (
+        <ActiveBanner>
+          {insertMode === 'draw'
+            ? 'Draw freely on the page.'
+            : insertMode === 'highlight'
+              ? 'Drag across the text you want to highlight.'
+              : insertMode === 'note' || insertMode === 'text'
+                ? 'Click the page to drop it in.'
+                : 'Drag on the page to draw.'}{' '}
+          <kbd>Esc</kbd> to stop
+        </ActiveBanner>
+      )}
+
+      <div className="tool-grid">
+        <ToolTile icon={<MousePointer2 size={17} />} label="Select" active={insertMode === 'select'} onClick={() => props.onSetInsertMode('select')} />
+        <ToolTile icon={<Highlighter size={17} />} label="Highlight" active={insertMode === 'highlight'} onClick={() => props.onSetInsertMode('highlight')} />
+        <ToolTile icon={<StickyNote size={17} />} label="Note" active={insertMode === 'note'} onClick={() => props.onSetInsertMode('note')} />
+        <ToolTile icon={<PenLine size={17} />} label="Freehand" active={insertMode === 'draw'} onClick={() => props.onSetInsertMode('draw')} />
+        <ToolTile icon={<Type size={17} />} label="Text" active={insertMode === 'text'} onClick={() => props.onSetInsertMode('text')} />
+        <ToolTile icon={<Square size={17} />} label="Box" active={insertMode === 'rect'} onClick={() => props.onSetInsertMode('rect')} />
+      </div>
+
+      <div className="panel-section">
+        <h3>Highlighter</h3>
+        <div className="field-row">
+          <span className="field-label">Color</span>
+          <SwatchRow colors={HIGHLIGHT_COLORS} value={props.highlightColor} onChange={(color) => color && props.onHighlightColor(color)} />
+        </div>
+        <RangeField
+          label="Opacity"
+          value={props.highlightOpacity}
+          min={0.15}
+          max={0.8}
+          step={0.05}
+          onChange={props.onHighlightOpacity}
+        />
+        <div className="highlight-preview" style={{ background: props.highlightColor, opacity: 0.45 + props.highlightOpacity * 0.45 }}>
+          Payment terms: Net 30 from the invoice date.
+        </div>
+      </div>
+
+      <div className="panel-section">
+        <h3>Pen</h3>
+        <div className="field-row">
+          <span className="field-label">Ink</span>
+          <SwatchRow colors={PEN_COLORS} value={drawStyle.color} onChange={(color) => color && props.onDrawStyle({ ...drawStyle, color })} />
+        </div>
+        <RangeField
+          label="Width"
+          value={drawStyle.width}
+          min={1}
+          max={10}
+          step={0.5}
+          suffix=" pt"
+          onChange={(width) => props.onDrawStyle({ ...drawStyle, width })}
+        />
+      </div>
+
+      <div className="tip-card">
+        <StickyNote size={15} />
+        <p>
+          <strong>Notes stay visible.</strong> Unlike a comment that hides in a sidebar, a Lume note
+          is a real card on the page and exports with your PDF.
+        </p>
+      </div>
+    </>
+  );
+}
+
+/* --------------------------------------------------------- Organize panel */
+
+function PageThumb({ pdfDoc, meta }: { pdfDoc: PDFDocumentProxy | null; meta: PageMeta }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!pdfDoc) return;
+    let cancelled = false;
+    setReady(false);
+    (async () => {
+      try {
+        const page = await pdfDoc.getPage(meta.index + 1);
+        const base = page.getViewport({ scale: 1, rotation: meta.rotation });
+        const cssWidth = 154;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const viewport = page.getViewport({ scale: (cssWidth / base.width) * dpr, rotation: meta.rotation });
+        const canvas = canvasRef.current;
+        if (!canvas || cancelled) return;
+        canvas.width = Math.max(1, Math.ceil(viewport.width));
+        canvas.height = Math.max(1, Math.ceil(viewport.height));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvas, viewport }).promise;
+        if (!cancelled) setReady(true);
+      } catch {
+        // A cancelled thumbnail render is harmless.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, meta.index, meta.rotation]);
+
+  return (
+    <div className={`page-thumb ${ready ? 'is-ready' : ''}`}>
+      <canvas ref={canvasRef} />
+    </div>
+  );
+}
+
+export function OrganizePanel(props: ToolPanelProps) {
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [range, setRange] = useState('');
+  const [extracting, setExtracting] = useState(false);
+  const [rangeError, setRangeError] = useState('');
+
+  async function extract() {
+    const positions = parsePageSelection(range, props.pages.length);
+    if (!positions.length) {
+      setRangeError('Enter pages like 1-3 or 2, 4.');
+      return;
+    }
+    setRangeError('');
+    setExtracting(true);
+    try {
+      await props.onExtractPages(positions);
+    } finally {
+      setExtracting(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="organize-summary">
+        <div>
+          <strong>{props.pages.length}</strong>
+          <span>{props.pages.length === 1 ? 'page' : 'pages'} in this document</span>
+        </div>
+        <div className="organize-add">
+          <button type="button" className="soft-btn" disabled={props.busy} onClick={() => pdfInput.current?.click()}>
+            <FilePlus2 size={15} /> Merge PDFs
+          </button>
+          <button type="button" className="soft-btn" disabled={props.busy} onClick={() => imageInput.current?.click()}>
+            <Images size={15} /> Add images
+          </button>
+        </div>
+      </div>
+      <input
+        ref={pdfInput}
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        className="visually-hidden"
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = '';
+          if (files.length) void props.onAddPdfs(files);
+        }}
+      />
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg"
+        multiple
+        className="visually-hidden"
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = '';
+          if (files.length) void props.onAddImages(files);
+        }}
+      />
+
+      <p className="panel-intro">
+        Drag a card to reorder. Rotate, copy, or remove pages. Changes preview instantly and only
+        leave when you download.
+      </p>
+
+      <div className="page-list">
+        {props.pages.map((meta, position) => (
+          <div
+            key={meta.id}
+            className={`page-card ${dragId === meta.id ? 'is-dragging' : ''} ${overId === meta.id ? 'is-over' : ''} ${
+              props.currentPosition === position ? 'is-current' : ''
+            }`}
+            draggable
+            onDragStart={(event) => {
+              setDragId(meta.id);
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', meta.id);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (dragId && dragId !== meta.id) setOverId(meta.id);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (dragId && dragId !== meta.id) props.onReorderPage(dragId, meta.id);
+              setDragId(null);
+              setOverId(null);
+            }}
+            onDragEnd={() => {
+              setDragId(null);
+              setOverId(null);
+            }}
+          >
+            <div className="page-card-top">
+              <span className="drag-handle" title="Drag to reorder">
+                <GripVertical size={15} />
+              </span>
+              <button type="button" className="page-number" onClick={() => props.onJumpToPosition(position)}>
+                Page {position + 1}
+              </button>
+              <span className="page-annot-count">
+                {props.annotCounts[meta.id] ? `${props.annotCounts[meta.id]} edit${props.annotCounts[meta.id] === 1 ? '' : 's'}` : 'Clean'}
+              </span>
+            </div>
+            <button type="button" className="page-thumb-btn" onClick={() => props.onJumpToPosition(position)} aria-label={`Go to page ${position + 1}`}>
+              <PageThumb pdfDoc={props.pdfDoc} meta={meta} />
+            </button>
+            <div className="page-actions">
+              <button type="button" title="Move up" aria-label="Move page up" disabled={position === 0} onClick={() => props.onMovePage(meta.id, -1)}>
+                <ArrowUp size={14} />
+              </button>
+              <button type="button" title="Move down" aria-label="Move page down" disabled={position === props.pages.length - 1} onClick={() => props.onMovePage(meta.id, 1)}>
+                <ArrowDown size={14} />
+              </button>
+              <button type="button" title="Rotate left" aria-label="Rotate page left" onClick={() => props.onRotatePage(meta.id, -90)}>
+                <RotateCcw size={14} />
+              </button>
+              <button type="button" title="Rotate right" aria-label="Rotate page right" onClick={() => props.onRotatePage(meta.id, 90)}>
+                <RotateCw size={14} />
+              </button>
+              <button type="button" title="Duplicate page" aria-label="Duplicate page" onClick={() => props.onDuplicatePage(meta.id)}>
+                <Copy size={14} />
+              </button>
+              <button
+                type="button"
+                title="Delete page"
+                aria-label="Delete page"
+                className="is-danger"
+                disabled={props.pages.length <= 1}
+                onClick={() => props.onDeletePage(meta.id)}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="panel-section">
+        <h3>Extract pages</h3>
+        <p className="section-hint">Download just the pages you name. Your full document stays as it is.</p>
+        <div className="inline-field">
+          <input
+            type="text"
+            value={range}
+            onChange={(event) => setRange(event.target.value)}
+            placeholder="e.g. 1-3, 5"
+            aria-label="Pages to extract"
+          />
+          <button type="button" className="btn btn-ink btn-small" disabled={extracting} onClick={() => void extract()}>
+            {extracting ? <LoaderCircle size={14} className="spin" /> : <Scissors size={14} />}
+            Extract
+          </button>
+        </div>
+        {rangeError && <p className="field-error">{rangeError}</p>}
+      </div>
+
+      <div className="tip-card">
+        <Info size={15} />
+        <p>
+          <strong>Merging:</strong> new PDFs are added after the last page. Annotations stay attached
+          to their own pages when you reorder.
+        </p>
+      </div>
+    </>
+  );
+}
