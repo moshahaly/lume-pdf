@@ -83,6 +83,25 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
         <button type="button" className="app-brand" onClick={() => goTo('home')} aria-label="Lume PDF home">
           <Logo light />
         </button>
+        <div className="app-top-tabs" role="tablist" aria-label="Lume PDF sections">
+          {TABS.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`app-top-tab ${active ? 'is-active' : ''}`}
+                onClick={() => goTo(item.id)}
+              >
+                <Icon size={15} strokeWidth={active ? 2.4 : 2} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
         <button type="button" className="app-bar-btn" onClick={openPicker}>
           <Upload size={16} strokeWidth={2.4} />
           <span>Open PDF</span>
@@ -176,29 +195,6 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
         )}
       </main>
 
-      <nav className="bottom-nav" aria-label="App sections">
-        <div className="bottom-nav-inner" role="tablist" aria-label="Lume PDF sections">
-          {TABS.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`bottom-tab ${active ? 'is-active' : ''}`}
-                onClick={() => goTo(item.id)}
-              >
-                <span className="bottom-pill">
-                  <Icon size={20} strokeWidth={active ? 2.4 : 2} />
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
     </div>
   );
 }
