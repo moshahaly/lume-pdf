@@ -1,4 +1,4 @@
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
   AlertTriangle,
@@ -31,6 +31,7 @@ import PageView, { type FormOverlayItem } from './PageView';
 import ToolPanel, { type ToolPanelProps } from './ToolPanel';
 import type {
   Annot,
+  AppSettings,
   DocState,
   DrawStyle,
   InsertMode,
@@ -70,6 +71,7 @@ export interface EditorViewProps {
   shapeStyle: { stroke: string; fill: string | null; strokeWidth: number; opacity: number };
   pendingImage: { dataUrl: string; width: number; height: number } | null;
   signature: { dataUrl: string; width: number; height: number } | null;
+  settings: AppSettings;
   pdfTextFor: (meta: PageMeta) => PdfTextSpan[];
   textEditable: boolean;
   formOverlaysFor: (meta: PageMeta) => FormOverlayItem[];
@@ -147,6 +149,7 @@ export default function EditorView({
   shapeStyle,
   pendingImage,
   signature,
+  settings,
   pdfTextFor,
   textEditable,
   formOverlaysFor,
@@ -198,6 +201,32 @@ export default function EditorView({
   commands,
   runCommand,
 }: EditorViewProps) {
+  const pageTabsRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef(settings.pageLayout);
+  const activePage = pages.length ? Math.min(Math.max(currentPosition, 0), pages.length - 1) : 0;
+
+  // Moving between single-page tabs and scrolling keeps the reader on the same page.
+  useEffect(() => {
+    if (layoutRef.current === settings.pageLayout) return;
+    layoutRef.current = settings.pageLayout;
+    if (settings.pageLayout === 'tabs') {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => jumpToPosition(currentPosition));
+    return () => window.cancelAnimationFrame(frame);
+  }, [settings.pageLayout, currentPosition, jumpToPosition, scrollRef]);
+
+  // Keep the active page tab visible in the horizontal strip.
+  useEffect(() => {
+    const strip = pageTabsRef.current;
+    if (!strip) return;
+    const active = strip.querySelector<HTMLElement>('.page-tab.is-active');
+    if (!active) return;
+    const left = active.offsetLeft - strip.clientWidth / 2 + active.clientWidth / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior: settings.reduceMotion ? 'auto' : 'smooth' });
+  }, [activePage, settings.pageLayout, settings.reduceMotion, pages.length]);
+
   if (status === 'loading') {
     return (
       <div className="boot-screen">
@@ -241,8 +270,15 @@ export default function EditorView({
 
 
 
+  const renderedPages =
+    settings.pageLayout === 'tabs'
+      ? activePage >= 0 && pages[activePage]
+        ? [{ meta: pages[activePage], position: activePage }]
+        : []
+      : pages.map((meta, position) => ({ meta, position }));
+
   return (
-    <div className="editor">
+    <div className={`editor density-${settings.density} motion-${settings.reduceMotion ? 'reduced' : 'full'}`}>
       <header className="editor-top">
         <div className="top-left">
           <button type="button" className="top-logo" onClick={onExit} title="Back to home" aria-label="Back to Lume PDF home">
@@ -348,33 +384,79 @@ export default function EditorView({
         )}
       </header>
 
-      <div className="editor-body">
-        <nav className="tool-rail" aria-label="PDF tools">
-          {TOOL_ORDER.map((tool) => {
+      <div className="workspace-tabs" aria-label="Workspace tools">
+        <div className="workspace-tab-scroll" role="tablist" aria-label="PDF tools">
+          {TOOL_ORDER.filter((tool) => tool !== 'settings').map((tool) => {
             const Icon = TOOL_ICONS[tool];
             const active = activeTool === tool && panelOpen;
             return (
               <button
                 key={tool}
                 type="button"
-                className={`rail-item ${active ? 'is-active' : ''}`}
+                role="tab"
+                aria-selected={active}
+                className={`workspace-tab ${active ? 'is-active' : ''}`}
                 onClick={() => selectTool(tool)}
                 title={`${TOOL_LABELS[tool]}${tool === 'ask' ? ' — on-device assistant' : ''}`}
-                aria-pressed={active}
               >
-                <span className="rail-icon">
-                  <Icon size={19} strokeWidth={1.9} />
-                </span>
+                <Icon size={15} strokeWidth={2} />
                 <span>{tool === 'ask' ? 'Ask' : TOOL_LABELS[tool]}</span>
               </button>
             );
           })}
-        </nav>
+        </div>
+        {(() => {
+          const Icon = TOOL_ICONS.settings;
+          const active = activeTool === 'settings' && panelOpen;
+          return (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`workspace-tab workspace-tab-settings ${active ? 'is-active' : ''}`}
+              onClick={() => selectTool('settings')}
+              title="Settings"
+            >
+              <Icon size={15} strokeWidth={2} />
+              <span>Settings</span>
+            </button>
+          );
+        })()}
+      </div>
 
+      <div className="editor-body">
         {panelOpen && <ToolPanel {...panelProps} />}
 
-        <main className="canvas-area" ref={canvasAreaRef}>
+        <main
+          className={`canvas-area ${
+            settings.pageLayout === 'tabs' ? 'has-page-tabs page-layout-tabs' : 'page-layout-scroll'
+          }`}
+          ref={canvasAreaRef}
+        >
           <div className="canvas-bg" aria-hidden="true" />
+
+          {settings.pageLayout === 'tabs' && (
+            <div className="page-tabs-bar">
+              <div className="page-tabs" role="tablist" aria-label="Pages" ref={pageTabsRef}>
+                {pages.map((meta, position) => (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={position === activePage}
+                    className={`page-tab ${position === activePage ? 'is-active' : ''}`}
+                    onClick={() => jumpToPosition(position)}
+                    title={`Go to page ${position + 1}`}
+                  >
+                    <span>Page {position + 1}</span>
+                  </button>
+                ))}
+              </div>
+              <span className="page-tabs-count">
+                {activePage + 1} / {pages.length}
+              </span>
+            </div>
+          )}
 
           <div className="canvas-hud">
             {(!panelOpen || displayLabel) && (
@@ -410,9 +492,9 @@ export default function EditorView({
             </div>
           </div>
 
-          <div className="pages-scroll" ref={scrollRef} onScroll={handleScroll}>
+          <div className="pages-scroll" ref={scrollRef} onScroll={settings.pageLayout === 'scroll' ? handleScroll : undefined}>
             <div className="pages-stack">
-              {pages.map((meta, position) => (
+              {renderedPages.map(({ meta, position }) => (
                 <PageView
                   key={meta.id}
                   pdfDoc={pdfDoc as PDFDocumentProxy}
@@ -445,13 +527,15 @@ export default function EditorView({
                   registerPage={registerPage}
                 />
               ))}
-              <div className="pages-end">
-                <span className="pages-end-line" />
-                <span>
-                  End of document · {pages.length} {pages.length === 1 ? 'page' : 'pages'}
-                </span>
-                <span className="pages-end-line" />
-              </div>
+              {settings.pageLayout === 'scroll' && (
+                <div className="pages-end">
+                  <span className="pages-end-line" />
+                  <span>
+                    End of document · {pages.length} {pages.length === 1 ? 'page' : 'pages'}
+                  </span>
+                  <span className="pages-end-line" />
+                </div>
+              )}
             </div>
           </div>
 

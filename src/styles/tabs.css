@@ -1,0 +1,386 @@
+/* ============================================================== Workspace tabs */
+
+.workspace-tabs {
+  position: relative;
+  z-index: 34;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 44px;
+  padding: 0 10px;
+  background: #12151a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.workspace-tab-scroll {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.workspace-tab-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #9298a1;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.workspace-tab svg {
+  flex: none;
+  opacity: 0.85;
+}
+
+.workspace-tab:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e3e6eb;
+}
+
+.workspace-tab.is-active {
+  background: rgba(255, 106, 61, 0.14);
+  border-color: rgba(255, 106, 61, 0.3);
+  color: #ffb69f;
+}
+
+.workspace-tab.is-active svg {
+  opacity: 1;
+}
+
+.workspace-tab-settings {
+  flex: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0 8px 8px 0;
+  padding-left: 13px;
+  margin-left: 2px;
+  color: #a4aab2;
+}
+
+.workspace-tab-settings.is-active {
+  border-color: rgba(255, 106, 61, 0.3);
+  border-left-color: rgba(255, 106, 61, 0.3);
+  border-radius: 8px;
+}
+
+/* ================================================================ Page tabs */
+
+.page-tabs-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px;
+  background: rgba(18, 21, 26, 0.94);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+}
+
+.page-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.page-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.page-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 7px;
+  color: #8e949d;
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.page-tab:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #dfe3e8;
+}
+
+.page-tab.is-active {
+  background: rgba(255, 106, 61, 0.16);
+  color: #ffb69f;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.page-tabs-count {
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #9ba1aa;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.canvas-area.has-page-tabs .canvas-hud {
+  top: 54px;
+}
+
+.canvas-area.has-page-tabs .pages-scroll {
+  padding-top: 100px;
+}
+
+.canvas-area.page-layout-tabs .pages-stack {
+  gap: 0;
+}
+
+/* Removed left rail: the panel sits flush at the left edge on narrow desktops. */
+@media (min-width: 761px) and (max-width: 980px) {
+  .editor-body > .tool-panel {
+    left: 0;
+    border-radius: 0;
+  }
+}
+
+/* ================================================================ Panel tabs */
+
+.panel-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 14px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #eee8dd;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.panel-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.panel-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: max-content;
+  min-height: 29px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: #6b665f;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.panel-tab:hover {
+  color: var(--ink);
+}
+
+.panel-tab.is-active {
+  background: #fffdf9;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(21, 24, 29, 0.08), 0 0 0 1px rgba(21, 24, 29, 0.05);
+}
+
+.panel-tabs + .panel-section {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.panel-tabs + .organize-summary {
+  margin-top: 0;
+}
+
+.empty-panel.compact-empty {
+  padding: 24px 8px 8px;
+}
+
+.empty-panel.compact-empty h3 {
+  font-size: 22px;
+}
+
+.organize-add-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.organize-add-stack .soft-btn {
+  justify-content: center;
+}
+
+/* ============================================================ Density compact */
+
+@media (min-width: 761px) {
+  .editor.density-compact .workspace-tabs {
+    height: 40px;
+  }
+
+  .editor.density-compact .workspace-tab {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .editor.density-compact .panel-head {
+    padding: 12px 14px 10px 18px;
+  }
+
+  .editor.density-compact .panel-head h2 {
+    font-size: 24px;
+  }
+
+  .editor.density-compact .panel-scroll {
+    padding: 12px 16px 20px 18px;
+  }
+
+  .editor.density-compact .panel-intro {
+    margin-bottom: 10px;
+    font-size: 12px;
+    line-height: 1.52;
+  }
+
+  .editor.density-compact .panel-section {
+    margin-top: 13px;
+    padding-top: 12px;
+  }
+
+  .editor.density-compact .panel-section h3 {
+    margin-bottom: 7px;
+    font-size: 18px;
+  }
+
+  .editor.density-compact .panel-tabs,
+  .editor.density-compact .seg-control {
+    margin-bottom: 10px;
+  }
+
+  .editor.density-compact .panel-tab {
+    min-height: 26px;
+    padding: 4px 7px;
+  }
+
+  .editor.density-compact .tool-grid {
+    gap: 5px;
+  }
+
+  .editor.density-compact .tool-tile {
+    padding: 5px 7px 5px 6px;
+    font-size: 11px;
+  }
+
+  .editor.density-compact .tool-tile-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .editor.density-compact .tip-card {
+    margin-top: 13px;
+    padding: 10px 11px;
+  }
+}
+
+/* ============================================================ Reduced motion */
+
+.editor.motion-reduced *:not(.spin),
+.editor.motion-reduced *::before,
+.editor.motion-reduced *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+.editor.motion-reduced .editor-body > .tool-panel {
+  animation: none !important;
+}
+
+/* ================================================================== Mobile */
+
+@media (max-width: 760px) {
+  .workspace-tabs {
+    display: none;
+  }
+
+  .page-tabs-bar {
+    height: 38px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .page-tab {
+    height: 26px;
+    padding: 0 11px;
+    font-size: 11px;
+  }
+
+  .page-tabs-count {
+    padding: 3px 7px;
+    font-size: 9.5px;
+  }
+
+  .canvas-area.has-page-tabs .canvas-hud {
+    top: 47px;
+  }
+
+  .canvas-area.has-page-tabs .pages-scroll {
+    padding: 88px 14px 132px;
+  }
+
+  .panel-tabs {
+    margin-bottom: 12px;
+  }
+
+  .panel-tab {
+    min-height: 33px;
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 520px) {
+  .canvas-area.has-page-tabs .pages-scroll {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
