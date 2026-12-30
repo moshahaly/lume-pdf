@@ -289,7 +289,7 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
               </div>
             </div>
             <div className="hero-art-caption">
-              <span className="pulse-dot" /> A real workspace. Your files never leave this browser.
+              <span className="pulse-dot" /> A real tabbed workspace. Your files never leave this browser.
             </div>
           </div>
         </section>
@@ -327,8 +327,8 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
               </h2>
             </div>
             <p>
-              One clean workspace for the PDF jobs that fill up a workday. Nothing is locked.
-              Nothing is metered. Nothing asks you to create an account first.
+              One clean, tabbed workspace for the PDF jobs that fill up a workday. Nothing is
+              locked. Nothing is metered. Nothing asks you to create an account first.
             </p>
           </div>
 
