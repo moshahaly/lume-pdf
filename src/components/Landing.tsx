@@ -1,19 +1,18 @@
-import { useRef, useState } from 'react';
-import type { DragEvent, ChangeEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, DragEvent } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   ChevronDown,
   CloudOff,
-  FileCheck2,
   FilePenLine,
   Highlighter,
-  Image as ImageIcon,
-  Infinity as InfinityIcon,
+  House,
+  Info,
   LayoutGrid,
+  ListChecks,
   LockKeyhole,
-  Merge,
   Minimize2,
   Play,
   ScanText,
@@ -22,6 +21,7 @@ import {
   Sparkles,
   Upload,
   Wand2,
+  Infinity as InfinityIcon,
 } from 'lucide-react';
 import { Logo } from './Logo';
 
@@ -30,21 +30,77 @@ interface LandingProps {
   onSample: () => void;
 }
 
-const TOOL_PILLS = [
-  'Edit text',
-  'Add images',
-  'Highlight',
-  'Sticky notes',
-  'Draw & sign',
-  'Merge & split',
-  'Rotate & delete pages',
-  'Compress',
-  'OCR scans',
-  'Export PNG / JPG / TXT',
-  'Redact',
-  'Password lock',
-  'Fill forms',
-  'Ask this PDF',
+type TabId = 'home' | 'tools' | 'privacy' | 'about';
+
+const TABS: Array<{ id: TabId; label: string; icon: typeof House }> = [
+  { id: 'home', label: 'Home', icon: House },
+  { id: 'tools', label: 'Tools', icon: LayoutGrid },
+  { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
+  { id: 'about', label: 'About', icon: Info },
+];
+
+const TOOLS = [
+  {
+    name: 'Edit & add',
+    icon: FilePenLine,
+    tone: 'orange',
+    text: 'Rewrite lines already in the PDF, or add new text, shapes, and images.',
+  },
+  {
+    name: 'Annotate',
+    icon: Highlighter,
+    tone: 'yellow',
+    text: 'Highlight passages, add sticky notes, and draw on the page.',
+  },
+  {
+    name: 'Organize',
+    icon: LayoutGrid,
+    tone: 'blue',
+    text: 'Reorder, rotate, duplicate, delete, merge, or extract pages.',
+  },
+  {
+    name: 'Convert & OCR',
+    icon: ScanText,
+    tone: 'green',
+    text: 'Export PNG, JPG, or TXT. Read scans and save a searchable PDF.',
+  },
+  {
+    name: 'Sign',
+    icon: Signature,
+    tone: 'purple',
+    text: 'Draw, type, or upload a signature. Place it and download.',
+  },
+  {
+    name: 'Fill forms',
+    icon: ListChecks,
+    tone: 'teal',
+    text: 'Fill text fields, checkboxes, dropdowns, and radio groups.',
+  },
+  {
+    name: 'Compress',
+    icon: Minimize2,
+    tone: 'lime',
+    text: 'Pick a level and see the real before-and-after file size.',
+  },
+  {
+    name: 'Protect & redact',
+    icon: ShieldCheck,
+    tone: 'red',
+    text: 'Add an AES-256 password or burn black boxes over private content.',
+  },
+  {
+    name: 'Ask Lume',
+    icon: Sparkles,
+    tone: 'orange',
+    text: 'Get a summary, key points, or answers with page citations.',
+  },
+];
+
+const QUICK_TOOLS = [
+  { label: 'Edit text', icon: FilePenLine, action: 'Rewrite a line in place' },
+  { label: 'Sign', icon: Signature, action: 'Draw or type a signature' },
+  { label: 'Protect', icon: LockKeyhole, action: 'Lock or redact a file' },
+  { label: 'Ask', icon: Sparkles, action: 'Question your PDF' },
 ];
 
 const FAQS = [
@@ -61,7 +117,7 @@ const FAQS = [
     a: 'Yes, line by line. Pick Edit text, click a line that already exists in the PDF, and type the replacement. Lume covers the old line with its sampled background colour and writes the new words on the same baseline. You can also add new text boxes, images, shapes, highlights, notes, drawings, signatures, and redactions. Paragraphs do not reflow: a longer replacement stays in its own box, and the original line remains underneath as covered text. Delete the edit to restore it.',
   },
   {
-    q: 'How does the AI assistant work without a server?',
+    q: 'How does the assistant work without a server?',
     a: 'The assistant reads the text already in your PDF and answers with extractive summaries and keyword search. It is not a generative chatbot and it does not invent facts. Every answer points to the page it came from. If a PDF is a scan, run OCR first.',
   },
   {
@@ -80,8 +136,18 @@ function fileIsPdf(file: File) {
 
 export default function Landing({ onOpen, onSample }: LandingProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<TabId>('home');
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [tab]);
+
+  function goTo(next: TabId) {
+    setTab(next);
+    if (next !== 'home') setError('');
+  }
 
   function openPicker(multiple: boolean) {
     const input = inputRef.current;
@@ -113,7 +179,7 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
   }
 
   return (
-    <div className="landing">
+    <div className={`landing app-shell ${dragging ? 'is-dragging' : ''}`}>
       <input
         ref={inputRef}
         type="file"
@@ -122,575 +188,358 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
         onChange={handleInput}
       />
 
-      <header className="landing-nav">
-        <a className="nav-brand" href="#top" aria-label="Lume PDF home">
+      <header className="app-bar">
+        <button type="button" className="app-brand" onClick={() => goTo('home')} aria-label="Lume PDF home">
           <Logo />
-        </a>
-        <nav className="nav-links" aria-label="Primary">
-          <a href="#toolkit">Toolkit</a>
-          <a href="#privacy">Privacy</a>
-          <a href="#faq">FAQ</a>
-        </nav>
-        <button className="btn btn-ink btn-small" type="button" onClick={() => openPicker(false)}>
-          Open a PDF
-          <ArrowUpRight size={15} strokeWidth={2.2} />
+        </button>
+        <button type="button" className="app-bar-btn" onClick={() => openPicker(false)}>
+          <Upload size={16} strokeWidth={2.4} />
+          <span>Open PDF</span>
         </button>
       </header>
 
-      <main id="top">
-        <section className="hero">
-          <div className="hero-copy">
-            <div className="eyebrow">
-              <span className="eyebrow-dot" />
-              The PDF studio that asks for nothing
-            </div>
-            <h1>
-              Every PDF tool.
-              <br />
-              <em>None of the invoice.</em>
-            </h1>
-            <p className="hero-lede">
-              Edit, annotate, sign, redact, compress, convert, and ask questions. All in your
-              browser. No sign-up. No uploads. No Pro tier waiting behind a padlock.
-            </p>
-            <div className="hero-actions">
-              <button className="btn btn-accent btn-large" type="button" onClick={() => openPicker(false)}>
-                Open a PDF
-                <ArrowRight size={18} strokeWidth={2.2} />
-              </button>
-              <button className="btn btn-ghost btn-large" type="button" onClick={onSample}>
-                <span className="play-badge">
-                  <Play size={12} fill="currentColor" />
-                </span>
-                Try the sample
-              </button>
-            </div>
-            <div className="hero-trust" aria-label="Lume promises">
-              <span>
-                <Check size={14} strokeWidth={2.5} /> Free forever
+      <main className="app-main">
+        {tab === 'home' && (
+          <section className="app-screen home-screen" aria-label="Home">
+            <div
+              className={`home-hero ${dragging ? 'is-dragging' : ''}`}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+            >
+              <div className="home-glow" aria-hidden="true" />
+              <span className="app-kicker">
+                <span className="app-dot" /> On-device PDF studio
               </span>
-              <span>
-                <Check size={14} strokeWidth={2.5} /> No account
-              </span>
-              <span>
-                <Check size={14} strokeWidth={2.5} /> No watermark
-              </span>
-            </div>
-            {error && (
-              <p className="landing-error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-
-          <div
-            className={`hero-art ${dragging ? 'is-dragging' : ''}`}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={handleDrop}
-          >
-            <div className="hero-glow" aria-hidden="true" />
-            <div className="editor-mock" aria-hidden="true">
-              <div className="mock-top">
-                <div className="mock-dots">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-                <div className="mock-file">
-                  <FileCheck2 size={13} /> Atlas-Statement-of-Work.pdf
-                  <span className="mock-edited">Edited</span>
-                </div>
-                <div className="mock-download">
-                  Download <ArrowRight size={12} />
-                </div>
-              </div>
-              <div className="mock-body">
-                <div className="mock-rail">
-                  <div className="mock-rail-item is-active">
-                    <FilePenLine size={15} />
-                    <span>Edit</span>
-                  </div>
-                  <div className="mock-rail-item">
-                    <Highlighter size={15} />
-                    <span>Mark</span>
-                  </div>
-                  <div className="mock-rail-item">
-                    <Signature size={15} />
-                    <span>Sign</span>
-                  </div>
-                  <div className="mock-rail-item">
-                    <ShieldCheck size={15} />
-                    <span>Secure</span>
-                  </div>
-                  <div className="mock-rail-item">
-                    <Sparkles size={15} />
-                    <span>Ask</span>
-                  </div>
-                </div>
-                <div className="mock-canvas">
-                  <div className="mock-sheet">
-                    <div className="mock-kicker">AGREEMENT / ATLAS-2027</div>
-                    <div className="mock-title">Project Atlas</div>
-                    <div className="mock-subtitle">Statement of Work</div>
-                    <div className="mock-rule" />
-                    <div className="mock-line w-92" />
-                    <div className="mock-line w-100" />
-                    <div className="mock-line w-76" />
-                    <div className="mock-highlight">
-                      <span>Payment terms: Net 30 from the invoice date.</span>
-                    </div>
-                    <div className="mock-line w-86" />
-                    <div className="mock-line w-60" />
-                    <div className="mock-table">
-                      <div className="mock-row mock-row-head">
-                        <span>Milestone</span>
-                        <span>Due</span>
-                        <span>Amount</span>
-                      </div>
-                      <div className="mock-row">
-                        <span>Kickoff and discovery</span>
-                        <span>10 Feb 2027</span>
-                        <span>$1,850</span>
-                      </div>
-                      <div className="mock-row">
-                        <span>First complete draft</span>
-                        <span>24 Mar 2027</span>
-                        <span>$2,000</span>
-                      </div>
-                      <div className="mock-row">
-                        <span>Final handover</span>
-                        <span>30 Apr 2027</span>
-                        <span>$1,000</span>
-                      </div>
-                    </div>
-                    <div className="mock-signature">Alex Morgan</div>
-                    <div className="mock-signature-line">Signed with Lume</div>
-                  </div>
-                  <div className="mock-selection">
-                    <span className="mock-selection-tag">Text box</span>
-                  </div>
-                </div>
-              </div>
-              <div className="mock-chat">
-                <div className="mock-chat-icon">
-                  <Sparkles size={14} />
-                </div>
-                <div>
-                  <div className="mock-chat-q">What is the total project fee?</div>
-                  <div className="mock-chat-a">
-                    The total project fee is <strong>$4,850.00</strong>.
-                    <span>p. 2</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="hero-art-caption">
-              <span className="pulse-dot" /> A real tabbed workspace. Your files never leave this browser.
-            </div>
-          </div>
-        </section>
-
-        <section className="stat-strip" aria-label="Lume PDF at a glance">
-          <div className="stat">
-            <strong>10</strong>
-            <span>toolkits in one studio</span>
-          </div>
-          <div className="stat">
-            <strong>$0</strong>
-            <span>forever. Not a trial.</span>
-          </div>
-          <div className="stat">
-            <strong>0</strong>
-            <span>files uploaded to a server</span>
-          </div>
-          <div className="stat">
-            <strong>100%</strong>
-            <span>of the work happens on your device</span>
-          </div>
-        </section>
-
-        <section className="toolkit" id="toolkit">
-          <div className="section-head">
-            <div>
-              <div className="eyebrow eyebrow-ink">
-                <span className="eyebrow-dot" />
-                The whole toolkit
-              </div>
-              <h2>
-                The features usually behind
+              <h1>
+                Every PDF tool.
                 <br />
-                a paywall. <em>Open to everyone.</em>
-              </h2>
-            </div>
-            <p>
-              One clean, tabbed workspace for the PDF jobs that fill up a workday. Nothing is
-              locked. Nothing is metered. Nothing asks you to create an account first.
-            </p>
-          </div>
-
-          <div className="bento">
-            <article className="bento-card bento-edit">
-              <div className="bento-copy">
-                <span className="bento-tag">
-                  <FilePenLine size={14} /> Edit
-                </span>
-                <h3>Make the page yours.</h3>
-                <p>
-                  Rewrite lines that already exist in the PDF, or add polished new text, images,
-                  shapes, and drawings. Drag anything into place.
-                </p>
-                <ul className="tick-list">
-                  <li>Click original text lines to rewrite them in place</li>
-                  <li>Resize, rotate, flip, fade, or replace placed images</li>
-                  <li>Text boxes with three embedded typefaces, shapes, and ink</li>
-                </ul>
-              </div>
-              <div className="bento-visual edit-visual">
-                <div className="edit-sheet">
-                  <div className="edit-sheet-kicker">STATEMENT OF WORK</div>
-                  <div className="edit-sheet-title">Project Atlas</div>
-                  <div className="edit-sheet-line" />
-                  <div className="edit-sheet-line short" />
-                  <div className="edit-selected">
-                    <span className="edit-handle tl" />
-                    <span className="edit-handle tr" />
-                    <span className="edit-handle bl" />
-                    <span className="edit-handle br" />
-                    Total fee: <strong>$4,850.00</strong>
-                  </div>
-                  <div className="edit-handle-pill">
-                    <span>Manrope</span>
-                    <span>14</span>
-                  </div>
-                </div>
-              </div>
-            </article>
-
-            <article className="bento-card bento-sign">
-              <span className="bento-tag">
-                <Signature size={14} /> Sign
-              </span>
-              <h3>Signed before your coffee cools.</h3>
-              <p>Draw it, type it, or upload it. Place it once, then download the signed PDF.</p>
-              <div className="signature-card">
-                <svg viewBox="0 0 220 74" aria-hidden="true">
-                  <path
-                    d="M14 52c19-31 28-40 34-32 7 10-12 33-2 37 10 5 26-33 36-33 8 0 3 26 13 26 11 0 19-28 31-28 10 0 2 24 14 24 13 0 24-22 40-20 12 2 23 8 34-3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div>
-                  <strong>Alex Morgan</strong>
-                  <span>Signed on 30 Dec 2026</span>
-                </div>
-              </div>
-            </article>
-
-            <article className="bento-card bento-redact">
-              <span className="bento-tag">
-                <ShieldCheck size={14} /> Redact
-              </span>
-              <h3>Gone means gone.</h3>
-              <p>
-                Draw a box over anything private. Lume flattens the page and burns the box in, so
-                the hidden content is not left behind in the file.
+                <em>None of the invoice.</em>
+              </h1>
+              <p className="home-lede">
+                Edit, annotate, sign, redact, compress, convert, and ask questions. All in your
+                browser. No sign-up. No uploads. No Pro tier waiting behind a padlock.
               </p>
-              <div className="redact-doc" aria-hidden="true">
-                <div className="redact-line w-70" />
-                <div className="redact-line w-92" />
-                <div className="redact-line w-84">
-                  Account <span className="redact-block">1834 5520</span> held by{' '}
-                  <span className="redact-block short">A. Morgan</span>
-                </div>
-                <div className="redact-line w-62" />
-                <div className="redact-stamp">
-                  <LockKeyhole size={13} /> Permanently removed
-                </div>
-              </div>
-            </article>
-
-            <article className="bento-card bento-ask">
-              <div className="ask-visual">
-                <div className="ask-bubble ask-user">Summarize this contract in plain words.</div>
-                <div className="ask-bubble ask-bot">
-                  <span className="ask-avatar">
-                    <Sparkles size={13} />
+              <div className="home-actions">
+                <button type="button" className="app-btn app-btn-primary" onClick={() => openPicker(false)}>
+                  Open a PDF
+                  <ArrowRight size={18} strokeWidth={2.4} />
+                </button>
+                <button type="button" className="app-btn app-btn-tonal" onClick={onSample}>
+                  <span className="play-badge">
+                    <Play size={12} fill="currentColor" />
                   </span>
-                  <div>
-                    <p>
-                      Fieldnote will deliver a nine-page investor update, a reusable template, and a
-                      one-day workshop. The total fee is <strong>$4,850</strong>, paid in three
-                      milestones. (p. 2)
-                    </p>
-                    <span className="ask-cite">Grounded in page 2</span>
-                  </div>
-                </div>
+                  Try the sample
+                </button>
               </div>
-              <div className="bento-copy">
-                <span className="bento-tag">
-                  <Sparkles size={14} /> Ask
-                </span>
-                <h3>Ask your PDF. Privately.</h3>
-                <p>
-                  Get a summary, list key points, or find that one clause. The assistant works only
-                  from your document, on your device, and cites the page.
+              <div className="drop-hint">
+                <Upload size={15} /> Drop a PDF here. It never leaves this device.
+              </div>
+              {error && (
+                <p className="landing-error" role="alert">
+                  {error}
                 </p>
-              </div>
-            </article>
-
-            <article className="bento-card bento-small">
-              <span className="bento-icon">
-                <LayoutGrid size={20} />
-              </span>
-              <h3>Organize</h3>
-              <p>Reorder, rotate, duplicate, delete, extract, or merge pages. Build the document you meant to send.</p>
-              <div className="mini-pages" aria-hidden="true">
-                <span>1</span>
-                <span className="lift">2</span>
-                <span>3</span>
-              </div>
-            </article>
-
-            <article className="bento-card bento-small">
-              <span className="bento-icon">
-                <Minimize2 size={20} />
-              </span>
-              <h3>Compress</h3>
-              <p>Pick light, balanced, or strong. See the real before-and-after size before you keep the file.</p>
-              <div className="size-meter" aria-hidden="true">
-                <div className="size-before">
-                  <span>Before</span>
-                  <i style={{ width: '100%' }} />
-                </div>
-                <div className="size-after">
-                  <span>After</span>
-                  <i style={{ width: '38%' }} />
-                </div>
-              </div>
-            </article>
-
-            <article className="bento-card bento-small">
-              <span className="bento-icon">
-                <ScanText size={20} />
-              </span>
-              <h3>OCR & convert</h3>
-              <p>Read scanned pages, save a searchable PDF, or export clean PNG, JPG, and TXT files.</p>
-              <div className="file-chips" aria-hidden="true">
-                <span>PDF</span>
-                <span>PNG</span>
-                <span>JPG</span>
-                <span>TXT</span>
-              </div>
-            </article>
-
-            <article className="bento-card bento-small">
-              <span className="bento-icon">
-                <LockKeyhole size={20} />
-              </span>
-              <h3>Lock it down</h3>
-              <p>Add a real password with AES-256 encryption. Your password never leaves the browser.</p>
-              <div className="password-pill" aria-hidden="true">
-                <LockKeyhole size={14} />
-                <span>••••••••••</span>
-                <em>Protected</em>
-              </div>
-            </article>
-          </div>
-
-          <div className="pill-row" aria-label="All tools included free">
-            {TOOL_PILLS.map((pill) => (
-              <span className="tool-pill" key={pill}>
-                <Check size={13} strokeWidth={2.6} />
-                {pill}
-              </span>
-            ))}
-          </div>
-        </section>
-
-        <section className="privacy-section" id="privacy">
-          <div className="privacy-copy">
-            <div className="eyebrow eyebrow-light">
-              <span className="eyebrow-dot" />
-              Private by architecture
+              )}
             </div>
-            <h2>
-              If it doesn’t leave your browser,
-              <br />
-              <em>it can’t leak from ours.</em>
-            </h2>
-            <p className="privacy-lede">
-              Most free PDF tools are not really free. You pay with an account, a watermark, or a
-              copy of your document on someone else’s server. Lume is different by design.
-            </p>
-            <div className="privacy-points">
+
+            <div className="home-chips" aria-label="Lume promises">
+              <span>
+                <Check size={14} strokeWidth={2.6} /> Free forever
+              </span>
+              <span>
+                <Check size={14} strokeWidth={2.6} /> No account
+              </span>
+              <span>
+                <Check size={14} strokeWidth={2.6} /> No watermark
+              </span>
+            </div>
+
+            <div className="stat-row">
+              <div className="stat-card">
+                <strong>10</strong>
+                <span>toolkits in one app</span>
+              </div>
+              <div className="stat-card">
+                <strong>$0</strong>
+                <span>forever. Not a trial.</span>
+              </div>
+              <div className="stat-card">
+                <strong>0</strong>
+                <span>files sent to a server</span>
+              </div>
+            </div>
+
+            <div className="section-row">
               <div>
-                <CloudOff size={20} />
+                <span className="app-kicker">Quick start</span>
+                <h2>Pick up where you left off</h2>
+              </div>
+              <button type="button" className="text-btn" onClick={() => goTo('tools')}>
+                All tools <ArrowRight size={15} />
+              </button>
+            </div>
+
+            <div className="quick-grid">
+              {QUICK_TOOLS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button key={item.label} type="button" className="quick-tile" onClick={() => goTo('tools')}>
+                    <span className="quick-icon">
+                      <Icon size={21} />
+                    </span>
+                    <span>
+                      <strong>{item.label}</strong>
+                      <em>{item.action}</em>
+                    </span>
+                    <ArrowRight size={16} className="quick-arrow" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="steps-card">
+              <div className="step-item">
+                <span>01</span>
+                <strong>Drop in a PDF</strong>
+                <p>Use the button or drag a file onto the card. Nothing uploads.</p>
+              </div>
+              <div className="step-item">
+                <span>02</span>
+                <strong>Do the work</strong>
+                <p>Pick a tab, edit on the page, and undo freely.</p>
+              </div>
+              <div className="step-item">
+                <span>03</span>
+                <strong>Download it</strong>
+                <p>Save the PDF or export images and text. No watermark.</p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {tab === 'tools' && (
+          <section className="app-screen" aria-label="Tools">
+            <div className="screen-head">
+              <span className="app-kicker">The whole toolkit</span>
+              <h2>
+                Every tool. <em>Zero paywall.</em>
+              </h2>
+              <p>
+                These are the features usually split across paid plans. Here they sit in one app,
+                open to everyone, with nothing metered.
+              </p>
+            </div>
+
+            <div className="tool-list">
+              {TOOLS.map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <article key={tool.name} className="tool-card">
+                    <span className={`tool-icon tone-${tool.tone}`}>
+                      <Icon size={21} />
+                    </span>
+                    <div>
+                      <h3>{tool.name}</h3>
+                      <p>{tool.text}</p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="cta-card">
+              <div>
+                <h3>Ready to try it?</h3>
+                <p>Open a file from this device, or start with the three-page sample.</p>
+              </div>
+              <div className="cta-actions">
+                <button type="button" className="app-btn app-btn-primary" onClick={() => openPicker(false)}>
+                  Open a PDF <ArrowRight size={17} />
+                </button>
+                <button type="button" className="app-btn app-btn-tonal" onClick={onSample}>
+                  <Play size={13} fill="currentColor" /> Sample
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {tab === 'privacy' && (
+          <section className="app-screen" aria-label="Privacy">
+            <div className="screen-head">
+              <span className="app-kicker">Private by design</span>
+              <h2>
+                Your file stays <em>with you.</em>
+              </h2>
+              <p>
+                Most free PDF tools are not really free. You pay with an account, a watermark, or a
+                copy of your document on someone else’s server. Lume is different by design.
+              </p>
+            </div>
+
+            <div className="privacy-card">
+              <div className="privacy-flow">
+                <div className="flow-chip">
+                  <Upload size={16} />
+                  <span>Your file</span>
+                </div>
+                <ArrowRight size={16} className="flow-arrow" />
+                <div className="flow-chip is-primary">
+                  <FilePenLine size={16} />
+                  <span>Your browser</span>
+                </div>
+                <ArrowRight size={16} className="flow-arrow" />
+                <div className="flow-chip is-muted">
+                  <CloudOff size={16} />
+                  <span>No server</span>
+                </div>
+              </div>
+              <p className="privacy-note">
+                Close the tab and the working session is gone. Only the file you download remains.
+              </p>
+            </div>
+
+            <div className="point-list">
+              <div className="point-row">
+                <span className="point-icon">
+                  <CloudOff size={20} />
+                </span>
                 <div>
                   <strong>No uploads</strong>
-                  <span>Your file is opened, edited, and saved on this device.</span>
+                  <p>Your file is opened, edited, and saved on this device.</p>
                 </div>
               </div>
-              <div>
-                <Wand2 size={20} />
+              <div className="point-row">
+                <span className="point-icon">
+                  <Wand2 size={20} />
+                </span>
                 <div>
                   <strong>No account, ever</strong>
-                  <span>There is no login wall, no email capture, and no usage history.</span>
+                  <p>There is no login wall, no email capture, and no usage history.</p>
                 </div>
               </div>
-              <div>
-                <InfinityIcon size={20} />
+              <div className="point-row">
+                <span className="point-icon">
+                  <InfinityIcon size={20} />
+                </span>
                 <div>
                   <strong>No metering</strong>
-                  <span>No daily task count. No document size upsell. No “Pro” button.</span>
+                  <p>No daily task count. No document size upsell. No “Pro” button.</p>
+                </div>
+              </div>
+              <div className="point-row">
+                <span className="point-icon">
+                  <LockKeyhole size={20} />
+                </span>
+                <div>
+                  <strong>Safe to close</strong>
+                  <p>Nothing is stored on a server. Your original file is never changed.</p>
                 </div>
               </div>
             </div>
-          </div>
-          <div className="privacy-card">
-            <div className="privacy-card-top">
-              <span className="privacy-badge">
-                <ShieldCheck size={14} /> On-device session
-              </span>
-              <span className="privacy-live">
-                <i /> Local only
-              </span>
-            </div>
-            <div className="privacy-flow">
-              <div className="flow-node">
-                <Upload size={17} />
-                <span>Your file</span>
-              </div>
-              <div className="flow-line">
-                <i />
-              </div>
-              <div className="flow-node flow-node-accent">
-                <FilePenLine size={17} />
-                <span>Your browser</span>
-              </div>
-              <div className="flow-line flow-line-muted">
-                <i />
-              </div>
-              <div className="flow-node flow-node-off">
-                <CloudOff size={17} />
-                <span>No server</span>
-              </div>
-            </div>
-            <div className="privacy-card-foot">
-              <LockKeyhole size={15} />
-              Close the tab and the working session is gone. Only your downloaded file remains.
-            </div>
-          </div>
-        </section>
+          </section>
+        )}
 
-        <section className="how-section">
-          <div className="section-head compact">
-            <div>
-              <div className="eyebrow eyebrow-ink">
-                <span className="eyebrow-dot" />
-                Three steps. No onboarding.
-              </div>
+        {tab === 'about' && (
+          <section className="app-screen" aria-label="About">
+            <div className="screen-head">
+              <span className="app-kicker">About</span>
               <h2>
-                From “I can’t change this PDF”
-                <br />
-                to <em>done</em> in a minute.
+                A free PDF studio that <em>respects your files.</em>
               </h2>
+              <p>
+                Lume PDF is an independent, browser-based PDF studio. Every feature in this app is
+                available without a plan, trial, watermark, or page limit.
+              </p>
             </div>
-          </div>
-          <div className="steps">
-            <div className="step">
-              <span className="step-num">01</span>
-              <h3>Drop in a PDF</h3>
-              <p>Use the button, or drag a file anywhere onto the visual. Nothing uploads. It just opens.</p>
-            </div>
-            <div className="step">
-              <span className="step-num">02</span>
-              <h3>Do the work</h3>
-              <p>Pick a tool, edit on the page, and undo freely. Every change is previewed before you export.</p>
-            </div>
-            <div className="step">
-              <span className="step-num">03</span>
-              <h3>Download the result</h3>
-              <p>Save the finished PDF, page images, or text. No watermark, no email gate, no timer.</p>
-            </div>
-          </div>
-          <div className="how-cta">
-            <button className="btn btn-ink btn-large" type="button" onClick={() => openPicker(false)}>
-              Choose a PDF
-              <ArrowUpRight size={17} />
-            </button>
-            <span>
-              or{' '}
-              <button type="button" className="text-link" onClick={onSample}>
-                open the sample document
-              </button>{' '}
-              and poke around
-            </span>
-          </div>
-        </section>
 
-        <section className="faq-section" id="faq">
-          <div className="faq-intro">
-            <div className="eyebrow eyebrow-ink">
-              <span className="eyebrow-dot" />
-              Straight answers
+            <div className="about-card">
+              <div className="about-brand">
+                <Logo />
+                <span className="about-version">Version 1.0</span>
+              </div>
+              <p>
+                Edit, annotate, organize, sign, fill forms, compress, lock, redact, convert, OCR, and
+                ask questions about a PDF. All on your own device. No uploads, no account, no server,
+                no subscription.
+              </p>
+              <div className="about-facts">
+                <div>
+                  <span>Price</span>
+                  <strong>Free forever</strong>
+                </div>
+                <div>
+                  <span>Runs on</span>
+                  <strong>Your device</strong>
+                </div>
+                <div>
+                  <span>Account</span>
+                  <strong>Not needed</strong>
+                </div>
+                <div>
+                  <span>License</span>
+                  <strong>MIT</strong>
+                </div>
+              </div>
             </div>
-            <h2>
-              No small print.
-              <br />
-              <em>Just the useful parts.</em>
-            </h2>
-            <p>Still curious? Every tool is open to try on the sample document. No sign-up to see for yourself.</p>
-            <div className="faq-badges">
-              <span>
-                <ImageIcon size={14} /> PNG & JPG export
-              </span>
-              <span>
-                <Merge size={14} /> Merge PDFs
-              </span>
-              <span>
-                <ShieldCheck size={14} /> AES-256 lock
-              </span>
+
+            <h3 className="subhead">Common questions</h3>
+            <div className="faq-list">
+              {FAQS.map((item) => (
+                <details key={item.q}>
+                  <summary>
+                    <span>{item.q}</span>
+                    <ChevronDown size={18} />
+                  </summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
             </div>
-          </div>
-          <div className="faq-list">
-            {FAQS.map((item) => (
-              <details key={item.q}>
-                <summary>
-                  <span>{item.q}</span>
-                  <ChevronDown size={18} />
-                </summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-          </div>
-        </section>
+
+            <div className="about-links">
+              <a
+                className="app-btn app-btn-tonal"
+                href="https://github.com/moshahaly/lume-pdf"
+                target="_blank"
+                rel="noreferrer"
+              >
+                View source on GitHub <ArrowUpRight size={16} />
+              </a>
+            </div>
+            <p className="about-foot">
+              Lume PDF is not affiliated with Adobe or PDFgear. Built for people who would rather not
+              rent their tools.
+            </p>
+          </section>
+        )}
       </main>
 
-      <footer className="landing-footer">
-        <div className="footer-brand">
-          <Logo light />
-          <p>The free PDF studio that keeps your documents to itself.</p>
+      <nav className="bottom-nav" aria-label="App sections">
+        <div className="bottom-nav-inner" role="tablist" aria-label="Lume PDF sections">
+          {TABS.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`bottom-tab ${active ? 'is-active' : ''}`}
+                onClick={() => goTo(item.id)}
+              >
+                <span className="bottom-pill">
+                  <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                </span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="footer-links">
-          <a href="#toolkit">Toolkit</a>
-          <a href="#privacy">Privacy</a>
-          <a href="#faq">FAQ</a>
-          <a href="https://github.com/moshahaly/lume-pdf" target="_blank" rel="noreferrer">
-            Source on GitHub <ArrowUpRight size={13} />
-          </a>
-        </div>
-        <div className="footer-bottom">
-          <span>© 2026 Lume PDF. Free forever.</span>
-          <span>Built for people who would rather not rent their tools.</span>
-        </div>
-      </footer>
+      </nav>
     </div>
   );
 }
