@@ -25,7 +25,8 @@ Most PDF suites put basic tools behind a paywall and push every file through a s
 | **Compress** | Pick Light, Balanced, or Strong. Lume shows the real before/after size and lets you download only if you like the result. |
 | **Protect & redact** | Set a password for AES-256 encryption on download. Draw redaction boxes over sensitive areas; on download Lume flattens the pages and burns the boxes in. |
 | **Ask Lume** | An on-device assistant that summarizes the document, lists key points, pulls out dates and amounts, finds quoted phrases, and answers keyword questions with page citations. |
-| **Editor ergonomics** | Full-text search with page snippets, a command palette, undo/redo, zoom and fit controls, page thumbnails, a private-session toast, and keyboard shortcuts (`Ctrl/⌘+F`, `Ctrl/⌘+K`, `Ctrl/⌘+S`, `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `G`, arrow nudges, `Delete`). |
+| **Settings** | Open the pinned **Settings** tab to choose the page layout: **Tabs** (default) shows one page at a time with a page tab strip, while **Scrolling** keeps the continuous page stack. Also switch interface density (Comfortable or Compact), reduce motion, or reset to defaults. Preferences are stored in this browser only. |
+| **Editor ergonomics** | Horizontal workspace tabs keep every tool one click away. Tool panels group their controls under sub-tabs instead of one long scroll. Full-text search with page snippets, a command palette, undo/redo, zoom and fit controls, page thumbnails, a private-session toast, and keyboard shortcuts (`Ctrl/⌘+F`, `Ctrl/⌘+K`, `Ctrl/⌘+S`, `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `G`, arrow nudges, `Delete`). |
 
 ## Read this before you rely on it
 
@@ -41,7 +42,7 @@ Lume is useful, but it is not a replacement for every part of a desktop PDF suit
 - **OCR is English-only and needs a one-time model download.** The first OCR run fetches the English model and Tesseract worker assets from public CDNs. Page processing happens locally. Accuracy depends on scan quality.
 - **Ask Lume is extractive, not generative.** It quotes and ranks text found in the PDF; it does not compose new prose or reason beyond the extracted text. Scans need OCR first. Citations point to the page, not to exact highlighted words.
 - **Performance depends on your device.** Everything runs in one browser tab, so very large or heavily scanned PDFs can be slow or memory-hungry. The main JS bundle is about 2 MB (about 760 KB gzipped), plus the PDF.js worker and lazily loaded OCR assets.
-- **Verified in Chromium.** The editor is built for current desktop browsers. On phones and narrow windows (760 px and below), the side rail is replaced by a floating bottom sheet with a horizontal tool switcher and a compact dock for pages and zoom. The phone layout was checked in Chromium at 390 px and 320 px wide, not on a physical touch device. Firefox and Safari have not been verified.
+- **Verified in Chromium.** The editor is built for current desktop browsers. On phones and narrow windows (760 px and below), the top workspace tabs are replaced by a floating bottom sheet with a horizontal tool switcher (including Settings) and a compact dock for pages and zoom. The page tab strip stays above the page on phones. The phone layout was checked in Chromium at 390 px and 320 px wide, not on a physical touch device. Firefox and Safari have not been verified.
 
 ## Privacy model
 
@@ -85,13 +86,15 @@ src/
   editor/editorHelpers.ts  Image file reading, search matches, palette commands, form previews
   editor/editorShortcuts.ts Keyboard shortcuts, date text box, annotation counts
   editor/useAsk.ts         On-device assistant chat state and OCR text cache
-  editor/EditorView.tsx    Editor shell, tool rail, page canvas, search, palette and toasts
+  editor/useSettings.ts    Local page-layout, density, and motion preferences
+  editor/ToolPanelSettings.tsx  Settings panel (Workspace and Interface sub-tabs)
+  editor/EditorView.tsx    Editor shell, workspace tabs, page tabs, page canvas, search, palette and toasts
   editor/PageView.tsx      PDF.js page rendering, annotation plane, clickable text-line layer, form previews
   editor/PageSelectionTools.tsx Selected-image handles and floating annotation actions
   editor/pageHelpers.ts    Text-line colour sampling, text measuring, drag types
   editor/EditingTextArea.tsx Inline editor for text boxes, notes, and rewritten lines
   editor/ToolPanel.tsx     Tool panel shell, mobile bottom-sheet tabs, and panel switch
-  editor/ToolPanelShared.tsx    Panel props, shared tiles, swatches, sliders, banners
+  editor/ToolPanelShared.tsx    Panel props, shared tiles, swatches, sliders, banners, panel tabs
   editor/ToolPanelPanelsA.tsx   Edit, Annotate, and Organize panels
   editor/ToolPanelPanelsB.tsx   Convert/OCR and Sign panels
   editor/ToolPanelPanelsC.tsx   Forms, Compress, Protect, and Ask panels
@@ -100,7 +103,7 @@ src/
   lib/sample.ts            Generates the bundled three-page sample document
   lib/pdfjs.ts             PDF.js worker setup, plain-text extraction, and clickable text-line geometry
   lib/geometry.ts          Rotation mapping, coordinate transforms, downloads, errors
-  styles/                  Base tokens, landing, editor, and panel styles
+  styles/                  Base tokens, landing, editor, panel, and tab styles (tabs.css)
   assets/fonts/            TTFs downloaded at install time for preview and PDF embedding
 scripts/fetch-fonts.mjs    Post-install font downloader (not committed font binaries)
 ```
@@ -110,10 +113,11 @@ scripts/fetch-fonts.mjs    Post-install font downloader (not committed font bina
 There is no automated test suite yet. The following flows were checked by hand in Chromium during development, including inspecting exported files:
 
 - Landing page and editor render at desktop width without console errors.
+- Tabbed workspace: top tool tabs include a pinned Settings tab; page tabs show one page at a time, Scrolling renders all pages, and switching back to Tabs returns to the active page; panel sub-tabs switch Edit, Annotate, Organize, Convert, Sign, Protect, and Settings sections; Compact density and Reduced motion persist in localStorage and Reset to defaults restores them.
 - Add new text, highlight, move, duplicate, delete, and undo/redo; exported PDF contains the added text.
 - Edit an existing line in place (Edit text → click a line → rewrite); the original line is covered, the replacement stays in place, the exported PDF reopens with the new words, and deleting the edit restores the line.
 - Image editing: insert a PNG, resize it from the corner handle, rotate it with the round handle and 90° buttons, flip it, and replace it; the exported PDF shows the same size, angle, and flip.
-- Phone layout at 390 px: the side rail is hidden, the bottom sheet leaves the page visible above it, all nine tools switch from the horizontal tab strip, Ask opens at the same sheet height, and the dock hides and reopens the sheet.
+- Phone layout at 390 px: top workspace tabs are hidden, the page tab strip stays above the page and switches the single visible page, the bottom sheet leaves the page visible above it, all ten tabs (including Settings) work from the horizontal tool switcher, Ask opens at the same sheet height, and the dock hides and reopens the sheet.
 - Organize: merge, rotate, duplicate, delete, reorder, and extract pages; extracted PDF has the chosen pages and rotation.
 - Sign: draw, type, and upload signatures; export embeds the drawn signature and date.
 - Forms: fill a text field, checkbox, and dropdown; exported PDF stores the values.
