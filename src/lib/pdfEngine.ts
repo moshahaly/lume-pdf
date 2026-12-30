@@ -26,6 +26,7 @@ import type {
   FontKey,
   FormFieldInfo,
   PageMeta,
+  PdfTextSpan,
 } from '../types';
 import {
   canonicalToDisplay,
@@ -33,7 +34,7 @@ import {
   normRotation,
   pageDisplaySize,
 } from './geometry';
-import { pdfjsLib, textContentToString } from './pdfjs';
+import { extractPdfTextSpans, pdfjsLib, textContentToString } from './pdfjs';
 
 configure(pdfLib);
 
@@ -59,6 +60,7 @@ export interface LoadedPdf {
   pdf: PDFDocumentProxy;
   pages: PageMeta[];
   texts: Record<number, string>;
+  textSpans: Record<number, PdfTextSpan[]>;
 }
 
 /** Loads a PDF into pdf.js and extracts metadata and plain text for every page. */
@@ -66,26 +68,31 @@ export async function loadPdf(bytes: Uint8Array): Promise<LoadedPdf> {
   const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
   const pages: PageMeta[] = [];
   const texts: Record<number, string> = {};
+  const textSpans: Record<number, PdfTextSpan[]> = {};
 
   for (let i = 0; i < pdf.numPages; i += 1) {
     const page = await pdf.getPage(i + 1);
     const [x1, y1, x2, y2] = page.view;
+    const baseWidth = Math.abs(x2 - x1) || page.view[2] || 612;
+    const baseHeight = Math.abs(y2 - y1) || page.view[3] || 792;
     pages.push({
       id: `page-${i}-${Math.random().toString(36).slice(2, 8)}`,
       index: i,
-      baseWidth: Math.abs(x2 - x1) || page.view[2] || 612,
-      baseHeight: Math.abs(y2 - y1) || page.view[3] || 792,
+      baseWidth,
+      baseHeight,
       rotation: normRotation(page.rotate),
     });
     try {
       const content = await page.getTextContent();
       texts[i] = textContentToString(content);
+      textSpans[i] = extractPdfTextSpans(content, i, page.view, baseWidth);
     } catch {
       texts[i] = '';
+      textSpans[i] = [];
     }
   }
 
-  return { pdf, pages, texts };
+  return { pdf, pages, texts, textSpans };
 }
 
 /** Merges one or more PDFs onto the end of an existing PDF. Returns new bytes. */
@@ -204,6 +211,39 @@ async function drawAnnotsOnPage(
         opacity: annot.opacity,
         blendMode: BlendMode.Multiply,
         borderWidth: 0,
+      });
+      continue;
+    }
+
+    if (annot.type === 'pdftext') {
+      const font = fonts[annot.font];
+      const top = annot.baseline - annot.ascent * annot.fontSize;
+      const boxH = (annot.ascent - annot.descent) * annot.fontSize;
+      const [br, bg, bb] = hexToRgb01(annot.background);
+      // Cover the original line, then draw the replacement on the same baseline.
+      page.drawRectangle({
+        x: annot.x - 0.7,
+        y: displayToPdfY(top + boxH + 0.7, pageHeight),
+        width: annot.w + 1.4,
+        height: boxH + 1.4,
+        color: rgb(br, bg, bb),
+        borderWidth: 0,
+      });
+      if (!font || !annot.text) continue;
+      const [r, g, b] = hexToRgb01(annot.color);
+      const size = Math.max(5, annot.fontSize);
+      const lines = wrapText(annot.text, font, size, Math.max(12, annot.w));
+      const lineHeight = size * 1.28;
+      lines.forEach((line, i) => {
+        if (!line) return;
+        page.drawText(line, {
+          x: annot.x,
+          y: pageHeight - annot.baseline - i * lineHeight,
+          size,
+          font,
+          color: rgb(r, g, b),
+          lineHeight,
+        });
       });
       continue;
     }
@@ -351,11 +391,35 @@ async function drawAnnotsOnPage(
           img.type === 'jpg' ? await out.embedJpg(img.bytes) : await out.embedPng(img.bytes);
         imageCache.set(annot.dataUrl, embedded);
       }
+      const rotation = annot.rotation ?? 0;
+      const flipH = annot.flipH ? -1 : 1;
+      const flipV = annot.flipV ? -1 : 1;
+      if (!rotation && flipH === 1 && flipV === 1) {
+        page.drawImage(embedded, {
+          x: annot.x,
+          y: displayToPdfY(annot.y + annot.h, pageHeight),
+          width: annot.w,
+          height: annot.h,
+          opacity: annot.opacity,
+        });
+        continue;
+      }
+      // Rotate around the image centre and mirror around that same centre.
+      const theta = (-rotation * Math.PI) / 180; // CSS clockwise → PDF counter-clockwise
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+      const cx = annot.x + annot.w / 2;
+      const cy = pageHeight - (annot.y + annot.h / 2);
+      const sx = flipH * annot.w;
+      const sy = flipV * annot.h;
+      const originX = cx - (cos * (sx / 2) - sin * (sy / 2));
+      const originY = cy - (sin * (sx / 2) + cos * (sy / 2));
       page.drawImage(embedded, {
-        x: annot.x,
-        y: displayToPdfY(annot.y + annot.h, pageHeight),
-        width: annot.w,
-        height: annot.h,
+        x: originX,
+        y: originY,
+        width: sx,
+        height: sy,
+        rotate: degrees(-rotation),
         opacity: annot.opacity,
       });
     }
@@ -503,13 +567,13 @@ export async function buildEditedPdf({
     }
   }
 
-  const hasText = state.annots.some((a) => a.type === 'text' || a.type === 'note');
+  const hasText = state.annots.some((a) => a.type === 'text' || a.type === 'pdftext' || a.type === 'note');
   const fonts: Partial<Record<FontKey, PDFFont>> = {};
   if (hasText) {
     out.registerFontkit(fontkit);
     const keys = new Set<FontKey>();
     for (const a of state.annots) {
-      if (a.type === 'text') keys.add(a.font);
+      if (a.type === 'text' || a.type === 'pdftext') keys.add(a.font);
       if (a.type === 'note') keys.add('sans');
     }
     await Promise.all(
