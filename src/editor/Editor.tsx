@@ -1,26 +1,31 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { FormOverlayItem, PendingSignature, ShapeStyle } from './PageView';
+import type { PendingSignature, ShapeStyle } from './PageView';
 import type { ToolPanelProps } from './ToolPanel';
 import EditorView from './EditorView';
+import { INSERT_LABELS, historyReducer } from './EditorCore';
 import {
-  INSERT_LABELS,
-  INITIAL_CHAT,
-  PALETTE_TOOL_NAMES,
-  TOOL_ORDER,
-  historyReducer,
-  isTypingTarget,
-} from './EditorCore';
+  buildFormOverlays,
+  buildPaletteCommands,
+  buildSearchMatches,
+  readImageFile,
+} from './editorHelpers';
+import {
+  countAnnotsByPage,
+  createDateAnnot,
+  handleEditorKeyDown,
+} from './editorShortcuts';
+import { useAsk } from './useAsk';
 import type {
   Annot,
-  ChatMessage,
   DocState,
   DrawStyle,
   FieldValues,
   FormFieldInfo,
+  ImageAnnot,
   InsertMode,
   PageMeta,
-  SearchIndexPage,
+  PdfTextSpan,
   TextStyle,
   ToolId,
 } from '../types';
@@ -35,7 +40,6 @@ import {
   type RasterUpload,
 } from '../lib/pdfEngine';
 import { createSamplePdf } from '../lib/sample';
-import { answerQuestion } from '../lib/assistant';
 import {
   baseName,
   clamp,
@@ -82,8 +86,8 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
 
   const [textsByIndex, setTextsByIndex] = useState<Record<number, string>>({});
   const textsRef = useRef<Record<number, string>>({});
-  const [, setOcrByPosition] = useState<Record<number, string>>({});
-  const ocrRef = useRef<Record<number, string>>({});
+  const [pdfTextByIndex, setPdfTextByIndex] = useState<Record<number, PdfTextSpan[]>>({});
+  const pdfTextRef = useRef<Record<number, PdfTextSpan[]>>({});
 
   const [activeTool, setActiveTool] = useState<ToolId>('edit');
   const [panelOpen, setPanelOpen] = useState(true);
@@ -108,8 +112,6 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
   const [fieldValues, setFieldValues] = useState<FieldValues>({});
   const [pdfPassword, setPdfPassword] = useState('');
 
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT);
-  const [askBusy, setAskBusy] = useState(false);
 
   const [zoom, setZoom] = useState(1);
   const [currentPosition, setCurrentPosition] = useState(0);
@@ -133,6 +135,8 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
   const [downloadLabel, setDownloadLabel] = useState('Download');
   const [toast, setToast] = useState<{ id: number; message: string; tone: 'info' | 'error' } | null>(null);
   const toastTimer = useRef<number | null>(null);
+
+  const { chatMessages, askBusy, handleAsk, clearChat, handleOcrComplete } = useAsk(presentRef, textsRef);
 
   const showToast = useCallback((message: string, tone: 'info' | 'error' = 'info') => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -248,6 +252,8 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
         originalRotationsRef.current = loaded.pages.map((p) => p.rotation);
         textsRef.current = loaded.texts;
         setTextsByIndex(loaded.texts);
+        pdfTextRef.current = loaded.textSpans;
+        setPdfTextByIndex(loaded.textSpans);
         pdfDocRef.current = loaded.pdf;
         setPdfDoc(loaded.pdf);
         setFileName(name);
@@ -325,9 +331,19 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
     if (!editingAnnotId || !before) return;
     const current = presentRef.current;
     const annot = current.annots.find((a) => a.id === editingAnnotId);
-    if (!annot || (annot.type !== 'text' && annot.type !== 'note')) return;
+    if (!annot || (annot.type !== 'text' && annot.type !== 'note' && annot.type !== 'pdftext')) return;
     const previous = before.annots.find((a) => a.id === editingAnnotId);
     if (!previous) {
+      if (annot.type === 'pdftext') {
+        // An existing text line: no change means no edit at all. Emptying it deletes the line.
+        if (annot.text === annot.original) {
+          dispatch({ type: 'removeSilent', id: editingAnnotId });
+          setSelectedId((currentId) => (currentId === editingAnnotId ? null : currentId));
+        } else if (before !== current) {
+          dispatch({ type: 'checkpoint', before });
+        }
+        return;
+      }
       // New text box or note: drop it if left untouched; otherwise undo removes it whole.
       if (!annot.text.trim() || annot.text === 'Type your text' || annot.text === 'New note') {
         dispatch({ type: 'removeSilent', id: editingAnnotId });
@@ -337,7 +353,10 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
       }
       return;
     }
-    if ((previous.type === 'text' || previous.type === 'note') && previous.text !== annot.text) {
+    if (
+      (previous.type === 'text' || previous.type === 'note' || previous.type === 'pdftext') &&
+      (previous.text !== annot.text || (previous.type === 'pdftext' && previous.w !== annot.w))
+    ) {
       dispatch({ type: 'checkpoint', before });
     }
   }, []);
@@ -483,6 +502,9 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
       const combinedTexts = { ...textsRef.current, ...loaded.texts };
       textsRef.current = combinedTexts;
       setTextsByIndex(combinedTexts);
+      const combinedSpans = { ...pdfTextRef.current, ...loaded.textSpans };
+      pdfTextRef.current = combinedSpans;
+      setPdfTextByIndex(combinedSpans);
       pdfDocRef.current = loaded.pdf;
       setPdfDoc(loaded.pdf);
       const newMetas = loaded.pages.slice(beforeCount).map((meta) => ({ ...meta, id: uid('page') }));
@@ -707,20 +729,9 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
         return;
       }
       try {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error('Could not read that image.'));
-          reader.readAsDataURL(file);
-        });
-        const dims = await new Promise<{ width: number; height: number }>((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-          img.onerror = () => reject(new Error('That image could not be opened.'));
-          img.src = dataUrl;
-        });
+        const dims = await readImageFile(file);
         const fit = Math.min(1, 250 / dims.width, 320 / dims.height);
-        setPendingImage({ dataUrl, width: dims.width * fit, height: dims.height * fit });
+        setPendingImage({ ...dims, width: dims.width * fit, height: dims.height * fit });
         setInsertMode('image');
         setSelectedId(null);
         setEditingId(null);
@@ -732,6 +743,58 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
     [showToast],
   );
 
+  const handleReplaceImage = useCallback(
+    async (file: File) => {
+      const current = presentRef.current;
+      const target = current.annots.find((a) => a.id === selectedId && a.type === 'image');
+      if (!target || target.type !== 'image') return;
+      if (!/^image\/(png|jpeg)$/i.test(file.type)) {
+        showToast('Choose a PNG or JPG image.', 'error');
+        return;
+      }
+      try {
+        const img = await readImageFile(file);
+        const meta = current.pages.find((p) => p.id === target.pageId);
+        const pageW = meta?.baseWidth ?? target.x + target.w + 20;
+        const pageH = meta?.baseHeight ?? target.y + target.h + 20;
+        let w = Math.min(target.w, Math.max(24, pageW - target.x - 6));
+        let h = w * (img.height / img.width);
+        const maxH = Math.max(24, pageH - target.y - 6);
+        if (h > maxH) {
+          h = maxH;
+          w = h * (img.width / img.height);
+        }
+        updateAnnot(
+          target.id,
+          { dataUrl: img.dataUrl, w, h, rotation: 0, flipH: false, flipV: false } as Partial<Annot>,
+          true,
+        );
+        showToast('Image replaced. Drag the corners to resize it.');
+      } catch (error) {
+        showToast(friendlyError(error), 'error');
+      }
+    },
+    [selectedId, showToast, updateAnnot],
+  );
+
+  const updateSelectedImage = useCallback(
+    (patch: Partial<ImageAnnot>, history = false) => {
+      if (!selectedId) return;
+      const target = presentRef.current.annots.find((a) => a.id === selectedId);
+      if (!target || target.type !== 'image') return;
+      updateAnnot(selectedId, patch as Partial<Annot>, history);
+    },
+    [selectedId, updateAnnot],
+  );
+
+  const switchTool = useCallback((tool: ToolId) => {
+    setActiveTool(tool);
+    setPanelOpen(true);
+    setInsertMode('select');
+    setSelectedId(null);
+    setEditingId(null);
+  }, []);
+
   const handleSetSignature = useCallback(
     (sig: PendingSignature | null) => {
       setSignature(sig);
@@ -741,95 +804,21 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
   );
 
   const addDate = useCallback(() => {
-    const current = presentRef.current;
-    const meta = current.pages[clamp(currentPosition, 0, current.pages.length - 1)];
-    if (!meta) return;
-    const display = pageDisplaySize(meta.baseWidth, meta.baseHeight, meta.rotation);
-    const text = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    const annot: Annot = {
-      id: uid('a'),
-      pageId: meta.id,
-      type: 'text',
-      x: Math.max(18, display.width - 176),
-      y: 52,
-      w: Math.min(158, display.width - 36),
-      text,
-      fontSize: 11,
-      font: 'sans',
-      color: '#17191d',
-    };
+    const annot = createDateAnnot(presentRef.current.pages, currentPosition);
+    if (!annot) return;
     dispatch({ type: 'add', annot });
     setSelectedId(annot.id);
     setInsertMode('select');
     setEditingId(null);
-    showToast('Today’s date added near the bottom of the page. Drag to move it.');
+    showToast('Today’s date added near the top of the page. Drag to move it.');
   }, [currentPosition, showToast]);
-
-  /* ---------------------------------------------------------------- Ask */
-
-  const handleAsk = useCallback(
-    async (question: string) => {
-      const userMessage: ChatMessage = { id: uid('m'), role: 'user', text: question };
-      setChatMessages((prev) => [...prev, userMessage]);
-      setAskBusy(true);
-      await new Promise((resolve) => window.setTimeout(resolve, 320));
-      const index: SearchIndexPage[] = presentRef.current.pages.map((meta, pos) => ({
-        pageNumber: pos + 1,
-        text: [textsRef.current[meta.index] ?? '', ocrRef.current[pos] ?? ''].filter(Boolean).join('\n'),
-      }));
-      const answer = answerQuestion(question, index);
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          id: uid('m'),
-          role: 'assistant',
-          text: answer.text,
-          citations: answer.citations,
-        },
-      ]);
-      setAskBusy(false);
-    },
-    [],
-  );
-
-  const clearChat = useCallback(() => setChatMessages(INITIAL_CHAT), []);
-
-  const handleOcrComplete = useCallback((position: number, text: string) => {
-    setOcrByPosition((prev) => {
-      const next = { ...prev, [position]: text };
-      ocrRef.current = next;
-      return next;
-    });
-  }, []);
 
   /* ------------------------------------------------------------ Search */
 
-  const searchMatches = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (query.length < 2) return [];
-    const out: Array<{ id: string; position: number; before: string; match: string; after: string }> = [];
-    pages.forEach((meta, position) => {
-      const text = (textsByIndex[meta.index] ?? '').replace(/\s+/g, ' ');
-      if (!text) return;
-      const lower = text.toLowerCase();
-      let from = 0;
-      while (out.length < 40) {
-        const idx = lower.indexOf(query, from);
-        if (idx < 0) break;
-        const start = Math.max(0, idx - 38);
-        const end = Math.min(text.length, idx + query.length + 54);
-        out.push({
-          id: `${meta.id}-${idx}`,
-          position,
-          before: `${start > 0 ? '…' : ''}${text.slice(start, idx)}`,
-          match: text.slice(idx, idx + query.length),
-          after: `${text.slice(idx + query.length, end)}${end < text.length ? '…' : ''}`,
-        });
-        from = idx + query.length;
-      }
-    });
-    return out;
-  }, [pages, searchQuery, textsByIndex]);
+  const searchMatches = useMemo(
+    () => buildSearchMatches(pages, searchQuery, textsByIndex),
+    [pages, searchQuery, textsByIndex],
+  );
 
   const toggleSearch = useCallback(() => {
     setSearchOpen((open) => {
@@ -847,34 +836,27 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
 
   /* ----------------------------------------------------------- Palette */
 
-  const commands = useMemo(() => {
-    const list: Array<{ label: string; hint: string; run: () => void }> = [
-      ...TOOL_ORDER.map((tool) => ({
-        label: `Open ${PALETTE_TOOL_NAMES[tool]}`,
-        hint: 'Tool',
-        run: () => {
-          setActiveTool(tool);
-          setPanelOpen(true);
-          setInsertMode('select');
-          setEditingId(null);
-        },
-      })),
-      { label: 'Download edited PDF', hint: 'Ctrl S', run: () => void handleDownload() },
-      { label: 'Undo last change', hint: 'Ctrl Z', run: undo },
-      { label: 'Redo change', hint: 'Ctrl Shift Z', run: redo },
-      { label: 'Fit page width', hint: 'Zoom', run: fitWidth },
-      { label: 'Zoom in', hint: '+', run: () => zoomBy(0.15) },
-      { label: 'Zoom out', hint: '−', run: () => zoomBy(-0.15) },
-      { label: 'Search this PDF', hint: 'Ctrl F', run: () => setSearchOpen(true) },
-      { label: 'Add today’s date', hint: 'Sign', run: addDate },
-      { label: 'Go to next page', hint: 'Page', run: () => jumpToPosition(currentPosition + 1) },
-      { label: 'Go to previous page', hint: 'Page', run: () => jumpToPosition(currentPosition - 1) },
-    ];
-    const q = paletteQuery.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((command) => command.label.toLowerCase().includes(q));
+  const commands = useMemo(
+    () =>
+      buildPaletteCommands({
+        paletteQuery,
+        currentPosition,
+        setActiveTool,
+        setPanelOpen,
+        setInsertMode,
+        setEditingId,
+        setSearchOpen,
+        handleDownload,
+        undo,
+        redo,
+        fitWidth,
+        zoomBy,
+        addDate,
+        jumpToPosition,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paletteQuery, currentPosition, handleDownload, undo, redo, fitWidth, addDate, jumpToPosition]);
+    [paletteQuery, currentPosition, handleDownload, undo, redo, fitWidth, addDate, jumpToPosition],
+  );
 
   const closePalette = useCallback(() => {
     setPaletteOpen(false);
@@ -902,83 +884,33 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
   /* --------------------------------------------------------- Shortcuts */
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      const key = event.key.toLowerCase();
-
-      if (mod && key === 'k') {
-        event.preventDefault();
-        if (paletteOpen) closePalette();
-        else openPalette();
-        return;
-      }
-      if (mod && key === 'f') {
-        event.preventDefault();
-        setSearchOpen(true);
-        window.setTimeout(() => searchInputRef.current?.focus(), 30);
-        return;
-      }
-      if (mod && key === 's') {
-        event.preventDefault();
-        if (!paletteOpen) void handleDownload();
-        return;
-      }
-      if (paletteOpen) return;
-
-      if (isTypingTarget(event.target)) return;
-
-      if (mod && key === 'z') {
-        event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
-        return;
-      }
-      if (mod && key === 'y') {
-        event.preventDefault();
-        redo();
-        return;
-      }
-      if ((key === 'delete' || key === 'backspace') && selectedId && !editingId) {
-        event.preventDefault();
-        deleteAnnot(selectedId);
-        return;
-      }
-      if (key === 'escape') {
-        if (searchOpen) {
-          setSearchOpen(false);
-          setSearchQuery('');
-        } else if (editingId) {
-          setEditingId(null);
-        } else if (insertMode !== 'select') {
-          setInsertMode('select');
-        } else if (selectedId) {
-          setSelectedId(null);
-        }
-        return;
-      }
-      if (insertMode === 'select' && selectedId && !editingId && (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown')) {
-        const annot = presentRef.current.annots.find((a) => a.id === selectedId);
-        if (!annot) return;
-        if (annot.type === 'draw') return;
-        event.preventDefault();
-        const step = event.shiftKey ? 10 : 1;
-        const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
-        const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
-        if (annot.type === 'line') {
-          updateAnnot(selectedId, { x1: annot.x1 + dx, x2: annot.x2 + dx, y1: annot.y1 + dy, y2: annot.y2 + dy } as Partial<Annot>, true);
-        } else {
-          updateAnnot(selectedId, { x: annot.x + dx, y: annot.y + dy } as Partial<Annot>, true);
-        }
-        return;
-      }
-      if (!mod && key === 'g') {
-        jumpToPosition(currentPosition + (event.shiftKey ? -1 : 1));
-      }
-    };
+    const onKeyDown = (event: KeyboardEvent) =>
+      handleEditorKeyDown(event, {
+        paletteOpen,
+        searchOpen,
+        insertMode,
+        selectedId,
+        editingId,
+        currentPosition,
+        closePalette,
+        openPalette,
+        handleDownload,
+        undo,
+        redo,
+        deleteAnnot,
+        updateAnnot,
+        jumpToPosition,
+        setSearchOpen,
+        setSearchQuery,
+        setEditingId,
+        setInsertMode,
+        setSelectedId,
+        searchInputRef,
+        getAnnot: (id) => presentRef.current.annots.find((a) => a.id === id),
+      });
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    addDate,
     closePalette,
     currentPosition,
     deleteAnnot,
@@ -997,45 +929,21 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
 
   /* ---------------------------------------------------------- Render data */
 
-  const annotCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const annot of annots) counts[annot.pageId] = (counts[annot.pageId] ?? 0) + 1;
-    return counts;
-  }, [annots]);
+  const annotCounts = useMemo(() => countAnnotsByPage(annots), [annots]);
 
   const formOverlaysFor = useCallback(
-    (meta: PageMeta): FormOverlayItem[] => {
-      if (!formInfo.length) return [];
-      const showEmpty = activeTool === 'forms';
-      const items: FormOverlayItem[] = [];
-      for (const field of formInfo) {
-        if (field.pageIndex !== meta.index || !field.rect) continue;
-        const rect = field.rect;
-        const raw = fieldValues[field.name];
-        const value = typeof raw === 'undefined' ? field.value : raw;
-        const checked = field.kind === 'checkbox' && Boolean(value);
-        const text = field.kind === 'checkbox' ? '' : typeof value === 'string' ? value : '';
-        if (!showEmpty && !text && !checked) continue;
-        items.push({
-          key: field.name,
-          x: rect.x,
-          y: meta.baseHeight - (rect.y + rect.height),
-          w: rect.width,
-          h: rect.height,
-          kind: field.kind,
-          text,
-          checked,
-          active: activeTool === 'forms',
-        });
-      }
-      return items;
-    },
+    (meta: PageMeta) => buildFormOverlays(formInfo, fieldValues, meta, activeTool === 'forms'),
     [activeTool, fieldValues, formInfo],
   );
 
   const redactionCount = useMemo(() => annots.filter((a) => a.type === 'redact').length, [annots]);
+  const selectedAnnot = useMemo(() => annots.find((a) => a.id === selectedId) ?? null, [annots, selectedId]);
 
   const panelProps: ToolPanelProps = {
+    selectedAnnot,
+    onSwitchTool: switchTool,
+    onReplaceImage: (file) => void handleReplaceImage(file),
+    onUpdateSelectedImage: updateSelectedImage,
     activeTool,
     onClose: () => setPanelOpen(false),
     insertMode,
@@ -1116,6 +1024,8 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
     shapeStyle,
     pendingImage,
     signature,
+    pdfTextFor: (meta: PageMeta) => pdfTextByIndex[meta.index] ?? [],
+    textEditable: activeTool === 'edit' && (insertMode === 'select' || insertMode === 'pdftext'),
     formOverlaysFor,
     getDocState,
     handleEdit,
