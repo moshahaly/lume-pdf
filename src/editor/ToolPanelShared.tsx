@@ -1,9 +1,11 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { Check, Minus } from 'lucide-react';
 import type {
+  Annot,
   ChatMessage,
   DrawStyle,
   FieldValues,
+  ImageAnnot,
   FormFieldInfo,
   InsertMode,
   PageMeta,
@@ -13,6 +15,10 @@ import type {
 import type { PendingSignature, ShapeStyle } from './PageView';
 export interface ToolPanelProps {
   activeTool: ToolId;
+  selectedAnnot: Annot | null;
+  onSwitchTool: (tool: ToolId) => void;
+  onReplaceImage: (file: File) => void;
+  onUpdateSelectedImage: (patch: Partial<ImageAnnot>, history?: boolean) => void;
   onClose: () => void;
   insertMode: InsertMode;
   onSetInsertMode: (mode: InsertMode) => void;
@@ -192,3 +198,4 @@ export function ActiveBanner({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+

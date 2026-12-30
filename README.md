@@ -16,7 +16,7 @@ Most PDF suites put basic tools behind a paywall and push every file through a s
 
 | Area | What you can do |
 | --- | --- |
-| **Edit & add** | Add text in sans, serif, or handwritten styles; insert PNG/JPG images; draw rectangles, ellipses, lines, and arrows; sketch freehand; drag to move; duplicate, delete, or nudge with the keyboard. Double-click text to rewrite it. |
+| **Edit & add** | Rewrite text that already exists in the PDF, line by line: choose **Edit text**, click a line, and type. Lume samples the line's ink and background colour, covers the old line, and writes the replacement on the same baseline. Add new text in sans, serif, or handwritten styles; insert PNG/JPG images; then select a placed image to drag its corner handles to resize, rotate it with the round handle or 90° buttons, flip it, change opacity, or replace it. Draw rectangles, ellipses, lines, and arrows; sketch freehand; drag to move; duplicate, delete, or nudge with the keyboard. Double-click a text box, note, or edited line to rewrite it. |
 | **Annotate** | Highlight passages, place sticky notes, mark up with shapes, and keep comments separate from the page content until export. |
 | **Organize** | Reorder pages, rotate left or right, duplicate, delete, merge another PDF, add images as pages, and extract a page range as a new PDF. |
 | **Sign** | Draw with mouse, pen, or finger; type a signature in three styles; or upload a signature image. Lume trims whitespace, removes white backgrounds, and embeds the signature into the PDF. Add today's date in one click. |
@@ -31,7 +31,8 @@ Most PDF suites put basic tools behind a paywall and push every file through a s
 
 Lume is useful, but it is not a replacement for every part of a desktop PDF suite. The trade-offs are deliberate and visible in the UI:
 
-- **Edits are overlays.** New text, images, shapes, and signatures sit on top of the original page. Lume does not reflow or rewrite existing paragraphs in place, and it does not replace an embedded paragraph as editable text.
+- **Text edits cover lines; they do not reflow paragraphs.** In-place editing is line by line. Lume paints a sampled background rectangle over the original line and draws the replacement text on top. The word wrap is recalculated for the new text, so a much longer line can spill into the space below. The old line is covered visually but stays in the PDF's text layer underneath, and the replacement font is matched approximately from the original style (not embedded exactly). Very small text, rotated or vertical text, and text over gradients or photos may not match perfectly. Delete the edit to restore the original line. New text boxes, images, shapes, and signatures are overlays on top of the original page.
+- **Image editing applies to images placed with Lume.** Resize, rotation, flip, opacity, and replace work on PNG/JPG images you add in Edit or Sign. Lume does not extract or edit pictures that are already embedded in the source PDF.
 - **Compression rasterizes pages.** Compressed PDFs are rebuilt as images, so their text layer is removed. That is what makes the size reduction possible; keep the original if you need selectable text.
 - **Redaction flattens pages.** Redacted output is rebuilt as images with the boxes burned in, and the original text layer is gone. Verify the downloaded file before you share it.
 - **Password lock is applied on download.** Encryption uses AES-256. Lume cannot open PDFs that are already password-protected; unlock them in another tool first. Lume does not add permissions or owner-password restrictions.
@@ -39,8 +40,8 @@ Lume is useful, but it is not a replacement for every part of a desktop PDF suit
 - **Forms need the original page order.** Values are written when page order and rotations are unchanged. If you reorder or rotate pages, the Forms panel warns you and leaves fields unfilled for that export.
 - **OCR is English-only and needs a one-time model download.** The first OCR run fetches the English model and Tesseract worker assets from public CDNs. Page processing happens locally. Accuracy depends on scan quality.
 - **Ask Lume is extractive, not generative.** It quotes and ranks text found in the PDF; it does not compose new prose or reason beyond the extracted text. Scans need OCR first. Citations point to the page, not to exact highlighted words.
-- **Performance depends on your device.** Everything runs in one browser tab, so very large or heavily scanned PDFs can be slow or memory-hungry. The main JS bundle is about 2 MB (about 755 KB gzipped), plus the PDF.js worker and lazily loaded OCR assets.
-- **Verified in Chromium.** The editor is built for current desktop browsers. Firefox and Safari, touch layouts, and very small screens have not been verified.
+- **Performance depends on your device.** Everything runs in one browser tab, so very large or heavily scanned PDFs can be slow or memory-hungry. The main JS bundle is about 2 MB (about 760 KB gzipped), plus the PDF.js worker and lazily loaded OCR assets.
+- **Verified in Chromium.** The editor is built for current desktop browsers. On phones and narrow windows (760 px and below), the side rail is replaced by a floating bottom sheet with a horizontal tool switcher and a compact dock for pages and zoom. The phone layout was checked in Chromium at 390 px and 320 px wide, not on a physical touch device. Firefox and Safari have not been verified.
 
 ## Privacy model
 
@@ -81,9 +82,15 @@ src/
   components/Logo.tsx      Lume mark
   editor/Editor.tsx        Document state, handlers, export, search, palette logic, shortcuts
   editor/EditorCore.ts     History reducer, tool labels, icons, and constants
+  editor/editorHelpers.ts  Image file reading, search matches, palette commands, form previews
+  editor/editorShortcuts.ts Keyboard shortcuts, date text box, annotation counts
+  editor/useAsk.ts         On-device assistant chat state and OCR text cache
   editor/EditorView.tsx    Editor shell, tool rail, page canvas, search, palette and toasts
-  editor/PageView.tsx      PDF.js page rendering, annotation/markup plane, forms overlay
-  editor/ToolPanel.tsx     Tool panel shell and tab switch
+  editor/PageView.tsx      PDF.js page rendering, annotation plane, clickable text-line layer, form previews
+  editor/PageSelectionTools.tsx Selected-image handles and floating annotation actions
+  editor/pageHelpers.ts    Text-line colour sampling, text measuring, drag types
+  editor/EditingTextArea.tsx Inline editor for text boxes, notes, and rewritten lines
+  editor/ToolPanel.tsx     Tool panel shell, mobile bottom-sheet tabs, and panel switch
   editor/ToolPanelShared.tsx    Panel props, shared tiles, swatches, sliders, banners
   editor/ToolPanelPanelsA.tsx   Edit, Annotate, and Organize panels
   editor/ToolPanelPanelsB.tsx   Convert/OCR and Sign panels
@@ -91,7 +98,7 @@ src/
   lib/pdfEngine.ts         Load, merge, build edited PDF, rasterize, redact, encrypt, export
   lib/assistant.ts         On-device extractive assistant and retrieval
   lib/sample.ts            Generates the bundled three-page sample document
-  lib/pdfjs.ts             PDF.js worker setup and text extraction
+  lib/pdfjs.ts             PDF.js worker setup, plain-text extraction, and clickable text-line geometry
   lib/geometry.ts          Rotation mapping, coordinate transforms, downloads, errors
   styles/                  Base tokens, landing, editor, and panel styles
   assets/fonts/            TTFs downloaded at install time for preview and PDF embedding
@@ -103,7 +110,10 @@ scripts/fetch-fonts.mjs    Post-install font downloader (not committed font bina
 There is no automated test suite yet. The following flows were checked by hand in Chromium during development, including inspecting exported files:
 
 - Landing page and editor render at desktop width without console errors.
-- Add text, edit existing text, highlight, move, duplicate, delete, and undo/redo; exported PDF contains the added text.
+- Add new text, highlight, move, duplicate, delete, and undo/redo; exported PDF contains the added text.
+- Edit an existing line in place (Edit text → click a line → rewrite); the original line is covered, the replacement stays in place, the exported PDF reopens with the new words, and deleting the edit restores the line.
+- Image editing: insert a PNG, resize it from the corner handle, rotate it with the round handle and 90° buttons, flip it, and replace it; the exported PDF shows the same size, angle, and flip.
+- Phone layout at 390 px: the side rail is hidden, the bottom sheet leaves the page visible above it, all nine tools switch from the horizontal tab strip, Ask opens at the same sheet height, and the dock hides and reopens the sheet.
 - Organize: merge, rotate, duplicate, delete, reorder, and extract pages; extracted PDF has the chosen pages and rotation.
 - Sign: draw, type, and upload signatures; export embeds the drawn signature and date.
 - Forms: fill a text field, checkbox, and dropdown; exported PDF stores the values.
@@ -113,7 +123,7 @@ There is no automated test suite yet. The following flows were checked by hand i
 - Ask Lume: summary, key points, due date, total project fee, and quoted/keyword questions return clean citations.
 - Search, command palette, keyboard shortcuts, and undo/redo.
 
-Still unverified or limited: Firefox/Safari, mobile layouts, huge files, already-encrypted PDFs, non-English OCR, and real-world forms with unusual field types beyond text, checkbox, dropdown, and radio.
+Still unverified or limited: Firefox/Safari, physical touch devices, landscape phone sizes, huge files, already-encrypted PDFs, non-English OCR, embedded image extraction, text over gradients or photos, and real-world forms with unusual field types beyond text, checkbox, dropdown, and radio.
 
 ## Tech
 
