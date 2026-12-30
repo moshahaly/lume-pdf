@@ -79,9 +79,15 @@ src/
   App.tsx                  Landing ↔ editor session switch
   components/Landing.tsx   Marketing page, hero, feature grid, FAQ
   components/Logo.tsx      Lume mark
-  editor/Editor.tsx        Document state, history, panels, export, search, palette, shortcuts
+  editor/Editor.tsx        Document state, handlers, export, search, palette logic, shortcuts
+  editor/EditorCore.ts     History reducer, tool labels, icons, and constants
+  editor/EditorView.tsx    Editor shell, tool rail, page canvas, search, palette and toasts
   editor/PageView.tsx      PDF.js page rendering, annotation/markup plane, forms overlay
-  editor/ToolPanel.tsx     Edit, Annotate, Organize, Convert/OCR, Sign, Forms, Compress, Protect, Ask
+  editor/ToolPanel.tsx     Tool panel shell and tab switch
+  editor/ToolPanelShared.tsx    Panel props, shared tiles, swatches, sliders, banners
+  editor/ToolPanelPanelsA.tsx   Edit, Annotate, and Organize panels
+  editor/ToolPanelPanelsB.tsx   Convert/OCR and Sign panels
+  editor/ToolPanelPanelsC.tsx   Forms, Compress, Protect, and Ask panels
   lib/pdfEngine.ts         Load, merge, build edited PDF, rasterize, redact, encrypt, export
   lib/assistant.ts         On-device extractive assistant and retrieval
   lib/sample.ts            Generates the bundled three-page sample document
