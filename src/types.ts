@@ -12,6 +12,7 @@ export type ToolId =
 export type InsertMode =
   | 'select'
   | 'text'
+  | 'pdftext'
   | 'note'
   | 'highlight'
   | 'rect'
@@ -113,6 +114,47 @@ export interface ImageAnnot extends AnnotBase {
   h: number;
   dataUrl: string;
   opacity: number;
+  /** Clockwise rotation in degrees around the image centre. */
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+}
+
+/** A line of text that already exists in the PDF, rewritten in place. */
+export interface PdfTextAnnot extends AnnotBase {
+  type: 'pdftext';
+  /** Stable id of the source line in the loaded PDF. */
+  sourceId: string;
+  x: number;
+  /** Canonical top-left y of the text box (kept for generic annot geometry). */
+  y: number;
+  /** Canonical top-left y of the original baseline. */
+  baseline: number;
+  w: number;
+  h: number;
+  fontSize: number;
+  font: FontKey;
+  color: string;
+  background: string;
+  ascent: number;
+  descent: number;
+  text: string;
+  original: string;
+}
+
+/** A selectable text line extracted from a PDF page. */
+export interface PdfTextSpan {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  baseline: number;
+  fontSize: number;
+  font: FontKey;
+  ascent: number;
+  descent: number;
 }
 
 export interface RedactAnnot extends AnnotBase {
@@ -125,6 +167,7 @@ export interface RedactAnnot extends AnnotBase {
 
 export type Annot =
   | TextAnnot
+  | PdfTextAnnot
   | NoteAnnot
   | HighlightAnnot
   | ShapeAnnot
