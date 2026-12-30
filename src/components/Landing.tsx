@@ -58,7 +58,7 @@ const FAQS = [
   },
   {
     q: 'Can I edit the original text inside a PDF?',
-    a: 'Lume adds new text boxes, images, shapes, highlights, notes, drawings, signatures, and redactions on top of the original pages. It does not reflow paragraphs that already exist in a complex PDF layout. For most reviews, contracts, and forms, adding clean overlays is the safer edit.',
+    a: 'Yes, line by line. Pick Edit text, click a line that already exists in the PDF, and type the replacement. Lume covers the old line with its sampled background colour and writes the new words on the same baseline. You can also add new text boxes, images, shapes, highlights, notes, drawings, signatures, and redactions. Paragraphs do not reflow: a longer replacement stays in its own box, and the original line remains underneath as covered text. Delete the edit to restore it.',
   },
   {
     q: 'How does the AI assistant work without a server?',
@@ -340,13 +340,13 @@ export default function Landing({ onOpen, onSample }: LandingProps) {
                 </span>
                 <h3>Make the page yours.</h3>
                 <p>
-                  Add polished text, images, shapes, and drawings. Drag anything into place.
-                  Style it with real fonts that stay embedded in the exported PDF.
+                  Rewrite lines that already exist in the PDF, or add polished new text, images,
+                  shapes, and drawings. Drag anything into place.
                 </p>
                 <ul className="tick-list">
-                  <li>Text boxes with three embedded typefaces</li>
-                  <li>Images, shapes, lines, arrows, and freehand ink</li>
-                  <li>Move, edit, duplicate, or delete any overlay</li>
+                  <li>Click original text lines to rewrite them in place</li>
+                  <li>Resize, rotate, flip, fade, or replace placed images</li>
+                  <li>Text boxes with three embedded typefaces, shapes, and ink</li>
                 </ul>
               </div>
               <div className="bento-visual edit-visual">
