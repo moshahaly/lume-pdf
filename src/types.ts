@@ -1,0 +1,182 @@
+export type ToolId =
+  | 'edit'
+  | 'annotate'
+  | 'organize'
+  | 'convert'
+  | 'sign'
+  | 'forms'
+  | 'compress'
+  | 'protect'
+  | 'ask';
+
+export type InsertMode =
+  | 'select'
+  | 'text'
+  | 'note'
+  | 'highlight'
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'arrow'
+  | 'draw'
+  | 'redact'
+  | 'image'
+  | 'signature';
+
+export type Rotation = 0 | 90 | 180 | 270;
+export type FontKey = 'sans' | 'serif' | 'hand';
+
+export interface PageMeta {
+  id: string;
+  /** Zero-based index in the working PDF. Duplicated pages may share an index. */
+  index: number;
+  baseWidth: number;
+  baseHeight: number;
+  rotation: Rotation;
+}
+
+interface AnnotBase {
+  id: string;
+  pageId: string;
+}
+
+export interface TextAnnot extends AnnotBase {
+  type: 'text';
+  x: number;
+  y: number;
+  w: number;
+  text: string;
+  fontSize: number;
+  font: FontKey;
+  color: string;
+}
+
+export interface NoteAnnot extends AnnotBase {
+  type: 'note';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  color: string;
+}
+
+export interface HighlightAnnot extends AnnotBase {
+  type: 'highlight';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+  opacity: number;
+}
+
+export interface ShapeAnnot extends AnnotBase {
+  type: 'shape';
+  shape: 'rect' | 'ellipse';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  stroke: string;
+  strokeWidth: number;
+  fill: string | null;
+  opacity: number;
+}
+
+export interface LineAnnot extends AnnotBase {
+  type: 'line';
+  shape: 'line' | 'arrow';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  stroke: string;
+  strokeWidth: number;
+  opacity: number;
+}
+
+export interface DrawAnnot extends AnnotBase {
+  type: 'draw';
+  points: [number, number][];
+  color: string;
+  width: number;
+  opacity: number;
+}
+
+export interface ImageAnnot extends AnnotBase {
+  type: 'image';
+  kind: 'image' | 'signature';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dataUrl: string;
+  opacity: number;
+}
+
+export interface RedactAnnot extends AnnotBase {
+  type: 'redact';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type Annot =
+  | TextAnnot
+  | NoteAnnot
+  | HighlightAnnot
+  | ShapeAnnot
+  | LineAnnot
+  | DrawAnnot
+  | ImageAnnot
+  | RedactAnnot;
+
+export interface DocState {
+  pages: PageMeta[];
+  annots: Annot[];
+}
+
+export interface HistoryState {
+  past: DocState[];
+  present: DocState;
+  future: DocState[];
+}
+
+export type FormFieldKind = 'text' | 'checkbox' | 'dropdown' | 'radio' | 'other';
+
+export interface FormFieldInfo {
+  name: string;
+  kind: FormFieldKind;
+  value: string | boolean;
+  options: string[];
+  pageIndex: number | null;
+  rect: { x: number; y: number; width: number; height: number } | null;
+}
+
+export type FieldValues = Record<string, string | boolean>;
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  citations?: number[];
+}
+
+export interface SearchIndexPage {
+  pageNumber: number;
+  text: string;
+}
+
+export interface TextStyle {
+  color: string;
+  font: FontKey;
+  fontSize: number;
+}
+
+export interface DrawStyle {
+  color: string;
+  width: number;
+  opacity: number;
+}
