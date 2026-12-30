@@ -1,0 +1,277 @@
+:root {
+  --ink: #15181d;
+  --ink-2: #1c2027;
+  --ink-3: #262b33;
+  --ink-4: #333a44;
+  --paper: #f3efe6;
+  --paper-deep: #e9e3d7;
+  --cream: #fbf8f2;
+  --white: #fffdf9;
+  --text: #17191d;
+  --muted: #6c6a64;
+  --muted-2: #93918a;
+  --line: rgba(23, 25, 29, 0.12);
+  --line-strong: rgba(23, 25, 29, 0.2);
+  --accent: #ff6a3d;
+  --accent-deep: #e75024;
+  --accent-soft: #ffe2d5;
+  --amber: #f4b740;
+  --amber-soft: #fcebc8;
+  --sage: #2e6b5a;
+  --lime: #c7f26b;
+  --danger: #d94735;
+  --font-sans: 'Manrope Variable', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Newsreader Variable', 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-hand: 'Caveat', 'Segoe Script', cursive;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px rgba(21, 24, 29, 0.06), 0 6px 18px rgba(21, 24, 29, 0.05);
+  --shadow-md: 0 2px 6px rgba(21, 24, 29, 0.08), 0 18px 40px rgba(21, 24, 29, 0.12);
+  --shadow-lg: 0 30px 80px rgba(15, 18, 22, 0.28), 0 6px 18px rgba(15, 18, 22, 0.18);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--paper);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--ink);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Shared logo */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+}
+
+.logo-mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.logo-tile {
+  fill: var(--ink);
+}
+
+.logo-l {
+  fill: #f8f3e9;
+}
+
+.logo-dot {
+  fill: var(--accent);
+}
+
+.logo-word {
+  font-family: var(--font-sans);
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+.logo-dot-text {
+  color: var(--accent);
+}
+
+.logo-light {
+  color: var(--cream);
+}
+
+.logo-light .logo-tile {
+  fill: #f8f3e9;
+}
+
+.logo-light .logo-l {
+  fill: var(--ink);
+}
+
+/* Shared buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 999px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+.btn-small {
+  padding: 10px 17px;
+  font-size: 13px;
+}
+
+.btn-large {
+  padding: 16px 25px;
+  font-size: 15px;
+}
+
+.btn-ink {
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow: 0 8px 20px rgba(21, 24, 29, 0.18);
+}
+
+.btn-ink:hover {
+  background: #242931;
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: #21130c;
+  box-shadow: 0 12px 26px rgba(231, 80, 36, 0.28);
+}
+
+.btn-accent:hover {
+  background: #ff7c54;
+  box-shadow: 0 16px 32px rgba(231, 80, 36, 0.34);
+}
+
+.btn-ghost {
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  background: rgba(255, 253, 249, 0.35);
+}
+
+.btn-ghost:hover {
+  background: rgba(255, 253, 249, 0.85);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(251, 248, 242, 0.72);
+}
+
+.eyebrow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255, 106, 61, 0.16);
+  flex: none;
+}
+
+.eyebrow-ink {
+  color: var(--accent-deep);
+}
+
+.eyebrow-light {
+  color: rgba(251, 248, 242, 0.64);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
