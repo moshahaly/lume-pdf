@@ -24,6 +24,7 @@ import {
 import { rasterizePdf } from '../lib/pdfEngine';
 import {
   ActiveBanner,
+  PanelTabs,
 } from './ToolPanelShared';
 import type { ToolPanelProps } from './ToolPanelShared';
 
@@ -260,6 +261,7 @@ export function ProtectPanel(props: ToolPanelProps) {
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const active = Boolean(props.pdfPassword);
+  const [tab, setTab] = useState<'password' | 'redact'>('password');
 
   function applyPassword() {
     if (password.length < 4) {
@@ -282,7 +284,17 @@ export function ProtectPanel(props: ToolPanelProps) {
       <p className="panel-intro">
         Lock the file with a real password, or permanently remove sensitive content before sharing.
       </p>
+      <PanelTabs
+        tabs={[
+          { id: 'password', label: 'Password' },
+          { id: 'redact', label: 'Redact' },
+        ]}
+        value={tab}
+        onChange={setTab}
+        label="Protect sections"
+      />
 
+      {tab === 'password' && (
       <div className="panel-section">
         <h3>Password lock</h3>
         <p className="section-hint">
@@ -344,7 +356,9 @@ export function ProtectPanel(props: ToolPanelProps) {
           </>
         )}
       </div>
+      )}
 
+      {tab === 'redact' && (
       <div className="panel-section">
         <h3>Redaction</h3>
         <p className="section-hint">
@@ -380,6 +394,7 @@ export function ProtectPanel(props: ToolPanelProps) {
           </div>
         )}
       </div>
+      )}
 
       <div className="tip-card">
         <ShieldCheck size={15} />
