@@ -6,6 +6,8 @@ import {
   Circle,
   Copy,
   FilePlus2,
+  FlipHorizontal2,
+  FlipVertical2,
   GripVertical,
   Highlighter,
   Image as ImageIcon,
@@ -17,11 +19,13 @@ import {
   MoveUpRight,
   Pencil,
   PenLine,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   Scissors,
   Square,
   StickyNote,
+  TextCursorInput,
   Trash2,
   Type,
 } from 'lucide-react';
@@ -49,13 +53,20 @@ import type { ToolPanelProps } from './ToolPanelShared';
 
 export function EditPanel(props: ToolPanelProps) {
   const imageInput = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null);
   const { insertMode, textStyle, shapeStyle } = props;
+  const selectedImage = props.selectedAnnot?.type === 'image' ? props.selectedAnnot : null;
+  const rotateBy = (delta: number) => {
+    if (!selectedImage) return;
+    const next = ((selectedImage.rotation ?? 0) + delta + 360) % 360;
+    props.onUpdateSelectedImage({ rotation: next }, true);
+  };
 
   return (
     <>
       <p className="panel-intro">
-        Add clean overlays on top of the original page. Drag anything to move it. Double-click
-        text to rewrite it.
+        Rewrite text that is already in the PDF, add a new text box or image, or select a placed
+        image to resize, rotate, flip, and restyle it.
       </p>
 
       {insertMode !== 'select' && (
@@ -64,14 +75,17 @@ export function EditPanel(props: ToolPanelProps) {
             ? 'Click the page to place your image.'
             : insertMode === 'text'
               ? 'Click the page to add a text box.'
-              : 'Drag on the page to draw. Press Esc when finished.'}{' '}
+              : insertMode === 'pdftext'
+                ? 'Click any line of original text on the page to rewrite it.'
+                : 'Drag on the page to draw. Press Esc when finished.'}{' '}
           <kbd>Esc</kbd> to stop
         </ActiveBanner>
       )}
 
       <div className="tool-grid">
         <ToolTile icon={<MousePointer2 size={17} />} label="Select" active={insertMode === 'select'} onClick={() => props.onSetInsertMode('select')} />
-        <ToolTile icon={<Type size={17} />} label="Text" active={insertMode === 'text'} onClick={() => props.onSetInsertMode('text')} />
+        <ToolTile icon={<TextCursorInput size={17} />} label="Edit text" active={insertMode === 'pdftext'} onClick={() => props.onSetInsertMode('pdftext')} />
+        <ToolTile icon={<Type size={17} />} label="New text" active={insertMode === 'text'} onClick={() => props.onSetInsertMode('text')} />
         <ToolTile
           icon={<ImageIcon size={17} />}
           label="Image"
@@ -116,9 +130,82 @@ export function EditPanel(props: ToolPanelProps) {
         </div>
       )}
 
+      {selectedImage && (
+        <div className="panel-section selected-image-section">
+          <h3>Selected image</h3>
+          <p className="section-hint">
+            Drag the corner squares to resize. Drag the round handle above to rotate. Hold Shift
+            while rotating to snap to 15°.
+          </p>
+          <div className="image-tool-row">
+            <button type="button" className="soft-btn" title="Rotate left 90°" onClick={() => rotateBy(-90)}>
+              <RotateCcw size={14} /> 90°
+            </button>
+            <button type="button" className="soft-btn" title="Rotate right 90°" onClick={() => rotateBy(90)}>
+              <RotateCw size={14} /> 90°
+            </button>
+            <button
+              type="button"
+              className={`soft-btn ${selectedImage.flipH ? 'is-on' : ''}`}
+              title="Flip horizontally"
+              aria-pressed={Boolean(selectedImage.flipH)}
+              onClick={() => props.onUpdateSelectedImage({ flipH: !selectedImage.flipH }, true)}
+            >
+              <FlipHorizontal2 size={14} /> Flip H
+            </button>
+            <button
+              type="button"
+              className={`soft-btn ${selectedImage.flipV ? 'is-on' : ''}`}
+              title="Flip vertically"
+              aria-pressed={Boolean(selectedImage.flipV)}
+              onClick={() => props.onUpdateSelectedImage({ flipV: !selectedImage.flipV }, true)}
+            >
+              <FlipVertical2 size={14} /> Flip V
+            </button>
+          </div>
+          <RangeField
+            label="Opacity"
+            value={Math.round(selectedImage.opacity * 100) / 100}
+            min={0.15}
+            max={1}
+            step={0.05}
+            onChange={(opacity) => props.onUpdateSelectedImage({ opacity })}
+          />
+          <div className="image-replace-row">
+            <button type="button" className="soft-btn" onClick={() => replaceInput.current?.click()}>
+              <RefreshCw size={14} /> Replace image
+            </button>
+            <button
+              type="button"
+              className="soft-btn"
+              onClick={() =>
+                props.onUpdateSelectedImage({ rotation: 0, flipH: false, flipV: false, opacity: 1 }, true)
+              }
+            >
+              Reset
+            </button>
+          </div>
+          <input
+            ref={replaceInput}
+            type="file"
+            accept="image/png,image/jpeg"
+            className="visually-hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) props.onReplaceImage(file);
+            }}
+          />
+        </div>
+      )}
+
       <div className="panel-section">
         <h3>Text style</h3>
-        <p className="section-hint">Used for the next text box you add.</p>
+        <p className="section-hint">
+          {props.selectedAnnot?.type === 'text' || props.selectedAnnot?.type === 'pdftext'
+            ? 'These settings apply to the next text you add. Select a text item to edit its words.'
+            : 'Used for the next text box you add.'}
+        </p>
         <div className="seg-control" role="group" aria-label="Text typeface">
           {(
             [
@@ -191,8 +278,9 @@ export function EditPanel(props: ToolPanelProps) {
       <div className="tip-card">
         <Pencil size={15} />
         <p>
-          <strong>Quick edit:</strong> click any overlay to select it, drag to move it, or use the
-          floating buttons to duplicate and delete. Press <kbd>Del</kbd> to remove it.
+          <strong>Rewrite original text:</strong> choose Edit text, then click a line. Lume covers
+          the old line and writes your words in the same place. To restore it, select the line and
+          press <kbd>Del</kbd>. Click a placed image to resize, rotate, flip, or replace it.
         </p>
       </div>
     </>
@@ -494,3 +582,4 @@ export function OrganizePanel(props: ToolPanelProps) {
     </>
   );
 }
+
