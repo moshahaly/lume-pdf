@@ -16,6 +16,7 @@ import {
   handleEditorKeyDown,
 } from './editorShortcuts';
 import { useAsk } from './useAsk';
+import { useSettings } from './useSettings';
 import type {
   Annot,
   DocState,
@@ -137,6 +138,9 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
   const toastTimer = useRef<number | null>(null);
 
   const { chatMessages, askBusy, handleAsk, clearChat, handleOcrComplete } = useAsk(presentRef, textsRef);
+  const { settings, updateSettings, resetSettings } = useSettings();
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   const showToast = useCallback((message: string, tone: 'info' | 'error' = 'info') => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -174,8 +178,14 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
       if (!list.length) return;
       const target = clamp(position, 0, list.length - 1);
       setCurrentPosition(target);
+      setSelectedId(null);
+      setEditingId(null);
       const container = scrollRef.current;
       if (!container) return;
+      if (settingsRef.current.pageLayout === 'tabs') {
+        container.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
       const meta = list[target];
       const el = pageElsRef.current.get(meta.id);
       if (!el) return;
@@ -994,6 +1004,9 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
     onClearChat: clearChat,
     onOcrComplete: handleOcrComplete,
     onToast: showToast,
+    settings,
+    onUpdateSettings: updateSettings,
+    onResetSettings: resetSettings,
   };
 
   const zoomPercent = Math.round(zoom * 100);
@@ -1024,6 +1037,7 @@ export default function Editor({ initialFiles, loadSample, onExit }: EditorProps
     shapeStyle,
     pendingImage,
     signature,
+    settings,
     pdfTextFor: (meta: PageMeta) => pdfTextByIndex[meta.index] ?? [],
     textEditable: activeTool === 'edit' && (insertMode === 'select' || insertMode === 'pdftext'),
     formOverlaysFor,
