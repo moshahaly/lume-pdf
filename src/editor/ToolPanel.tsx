@@ -5,6 +5,7 @@ import { TOOL_ICONS, TOOL_LABELS, TOOL_ORDER } from './EditorCore';
 import { AnnotatePanel, EditPanel, OrganizePanel } from './ToolPanelPanelsA';
 import { ConvertPanel, SignPanel } from './ToolPanelPanelsB';
 import { AskPanel, CompressPanel, FormsPanel, ProtectPanel } from './ToolPanelPanelsC';
+import { SettingsPanel } from './ToolPanelSettings';
 
 export type { ToolPanelProps } from './ToolPanelShared';
 
@@ -44,6 +45,8 @@ export default function ToolPanel(props: ToolPanelProps) {
         return <ProtectPanel {...props} />;
       case 'ask':
         return <AskPanel {...props} />;
+      case 'settings':
+        return <SettingsPanel {...props} />;
       default:
         return null;
     }

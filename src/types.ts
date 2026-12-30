@@ -7,7 +7,8 @@ export type ToolId =
   | 'forms'
   | 'compress'
   | 'protect'
-  | 'ask';
+  | 'ask'
+  | 'settings';
 
 export type InsertMode =
   | 'select'
@@ -25,6 +26,15 @@ export type InsertMode =
   | 'signature';
 
 export type Rotation = 0 | 90 | 180 | 270;
+export type PageLayout = 'tabs' | 'scroll';
+export type PanelDensity = 'comfortable' | 'compact';
+
+export interface AppSettings {
+  /** One page at a time with page tabs, or a continuous scrolling stack. */
+  pageLayout: PageLayout;
+  density: PanelDensity;
+  reduceMotion: boolean;
+}
 export type FontKey = 'sans' | 'serif' | 'hand';
 
 export interface PageMeta {
@@ -199,7 +209,6 @@ export interface FormFieldInfo {
 }
 
 export type FieldValues = Record<string, string | boolean>;
-
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';

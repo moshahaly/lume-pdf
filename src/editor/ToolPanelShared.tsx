@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { Check, Minus } from 'lucide-react';
 import type {
   Annot,
+  AppSettings,
   ChatMessage,
   DrawStyle,
   FieldValues,
@@ -68,6 +69,9 @@ export interface ToolPanelProps {
   onClearChat: () => void;
   onOcrComplete: (position: number, text: string) => void;
   onToast: (message: string) => void;
+  settings: AppSettings;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onResetSettings: () => void;
 }
 
 export const PANEL_HEADS: Record<ToolId, { eyebrow: string; title: string }> = {
@@ -80,6 +84,7 @@ export const PANEL_HEADS: Record<ToolId, { eyebrow: string; title: string }> = {
   compress: { eyebrow: 'File size', title: 'Compress' },
   protect: { eyebrow: 'Security', title: 'Protect & redact' },
   ask: { eyebrow: 'Assistant', title: 'Ask Lume' },
+  settings: { eyebrow: 'Preferences', title: 'Settings' },
 };
 
 export const TEXT_COLORS = ['#17191d', '#1d4ed8', '#e75024', '#1e6b57', '#7c3aed'];
@@ -199,3 +204,32 @@ export function ActiveBanner({ children }: { children: React.ReactNode }) {
   );
 }
 
+
+export function PanelTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  label,
+}: {
+  tabs: Array<{ id: T; label: string }>;
+  value: T;
+  onChange: (id: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="panel-tabs" role="tablist" aria-label={label}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={value === tab.id}
+          className={`panel-tab ${value === tab.id ? 'is-active' : ''}`}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}

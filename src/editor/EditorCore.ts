@@ -7,6 +7,7 @@ import {
   Minimize2,
   PenLine as PenLineIcon,
   RefreshCw,
+  Settings as SettingsIcon,
   ShieldCheck as ShieldCheckIcon,
   Sparkles as SparklesIcon,
   type LucideIcon,
@@ -113,6 +114,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   compress: 'Compress',
   protect: 'Protect',
   ask: 'Ask Lume',
+  settings: 'Settings',
 };
 
 export const PALETTE_TOOL_NAMES: Record<ToolId, string> = {
@@ -125,6 +127,7 @@ export const PALETTE_TOOL_NAMES: Record<ToolId, string> = {
   compress: 'Compress',
   protect: 'Protect & redact',
   ask: 'Ask Lume',
+  settings: 'Settings',
 };
 
 export const TOOL_ORDER: ToolId[] = [
@@ -137,6 +140,7 @@ export const TOOL_ORDER: ToolId[] = [
   'compress',
   'protect',
   'ask',
+  'settings',
 ];
 
 export const INSERT_LABELS: Record<InsertMode, string> = {
@@ -183,4 +187,5 @@ export const TOOL_ICONS: Record<ToolId, LucideIcon> = {
   compress: Minimize2,
   protect: ShieldCheckIcon,
   ask: SparklesIcon,
+  settings: SettingsIcon,
 };
