@@ -142,6 +142,7 @@ export const TOOL_ORDER: ToolId[] = [
 export const INSERT_LABELS: Record<InsertMode, string> = {
   select: 'Select',
   text: 'Text',
+  pdftext: 'Edit text',
   note: 'Sticky note',
   highlight: 'Highlight',
   rect: 'Rectangle',
@@ -168,6 +169,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
+
 
 /* Icons for the tool rail. */
 
