@@ -33,6 +33,7 @@ import {
   SIGNATURE_INKS,
   SwatchRow,
   ActiveBanner,
+  PanelTabs,
 } from './ToolPanelShared';
 import type { ToolPanelProps } from './ToolPanelShared';
 
@@ -46,6 +47,7 @@ export function ConvertPanel(props: ToolPanelProps) {
   const [ocrError, setOcrError] = useState('');
   const [ocrResult, setOcrResult] = useState<{ text: string; pdfBytes: Uint8Array | null; x: number } | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<'export' | 'ocr' | 'images'>('export');
 
   async function exportImages(format: 'png' | 'jpg') {
     setJob(format);
@@ -181,7 +183,19 @@ export function ConvertPanel(props: ToolPanelProps) {
       <p className="panel-intro">
         Take your edits with you. Export page images, plain text, or a searchable PDF from scans.
       </p>
+      <PanelTabs
+        tabs={[
+          { id: 'export', label: 'Export' },
+          { id: 'ocr', label: 'OCR' },
+          { id: 'images', label: 'Images' },
+        ]}
+        value={tab}
+        onChange={setTab}
+        label="Convert sections"
+      />
 
+      {tab === 'export' && (
+        <>
       <div className="panel-section">
         <h3>Export this PDF as</h3>
         <div className="export-grid">
@@ -208,7 +222,10 @@ export function ConvertPanel(props: ToolPanelProps) {
           </button>
         </div>
       </div>
+        </>
+      )}
 
+      {tab === 'ocr' && (
       <div className="panel-section">
         <h3>OCR for scans</h3>
         <p className="section-hint">
@@ -265,7 +282,9 @@ export function ConvertPanel(props: ToolPanelProps) {
           </div>
         )}
       </div>
+      )}
 
+      {tab === 'images' && (
       <div className="panel-section">
         <h3>Images to PDF</h3>
         <p className="section-hint">PNG or JPG images become new pages at the end of this PDF.</p>
@@ -282,6 +301,7 @@ export function ConvertPanel(props: ToolPanelProps) {
           onChange={(event) => void addImages(event)}
         />
       </div>
+      )}
 
       <div className="tip-card">
         <Info size={15} />
@@ -551,17 +571,19 @@ export function SignPanel(props: ToolPanelProps) {
         </div>
       ) : (
         <>
-          <div className="seg-control sign-tabs" role="tablist" aria-label="Signature method">
-            <button type="button" role="tab" aria-selected={tab === 'draw'} className={tab === 'draw' ? 'is-active' : ''} onClick={() => { setTab('draw'); setError(''); }}>
-              Draw
-            </button>
-            <button type="button" role="tab" aria-selected={tab === 'type'} className={tab === 'type' ? 'is-active' : ''} onClick={() => { setTab('type'); setError(''); }}>
-              Type
-            </button>
-            <button type="button" role="tab" aria-selected={tab === 'upload'} className={tab === 'upload' ? 'is-active' : ''} onClick={() => { setTab('upload'); setError(''); }}>
-              Upload
-            </button>
-          </div>
+          <PanelTabs
+            tabs={[
+              { id: 'draw', label: 'Draw' },
+              { id: 'type', label: 'Type' },
+              { id: 'upload', label: 'Upload' },
+            ]}
+            value={tab}
+            onChange={(next) => {
+              setTab(next);
+              setError('');
+            }}
+            label="Signature method"
+          />
 
           {tab === 'draw' && (
             <div className="sign-pad-wrap">
