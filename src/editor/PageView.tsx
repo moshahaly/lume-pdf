@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -8,16 +7,15 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Copy, Pencil, Trash2 } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type {
   Annot,
   DocState,
   DrawStyle,
-  FontKey,
   FormFieldInfo,
   InsertMode,
   PageMeta,
+  PdfTextSpan,
   TextStyle,
 } from '../types';
 import {
@@ -28,6 +26,14 @@ import {
   planeTransform,
   uid,
 } from '../lib/geometry';
+import EditingTextArea from './EditingTextArea';
+import { AnnotationActions, ImageHandles } from './PageSelectionTools';
+import {
+  FONT_CSS,
+  estimateFittedWidth,
+  sampleLineColors,
+  type DragState,
+} from './pageHelpers';
 
 export interface ShapeStyle {
   stroke: string;
@@ -70,6 +76,8 @@ interface PageViewProps {
   shapeStyle: ShapeStyle;
   pendingImage: PendingSignature | null;
   pendingSignature: PendingSignature | null;
+  pdfTextSpans: PdfTextSpan[];
+  textEditable: boolean;
   formOverlays: FormOverlayItem[];
   getDocState: () => DocState;
   onSelect: (id: string | null) => void;
@@ -81,72 +89,6 @@ interface PageViewProps {
   onDuplicate: (id: string) => void;
   onPlaced: () => void;
   registerPage: (id: string, el: HTMLDivElement | null) => void;
-}
-
-const FONT_CSS: Record<FontKey, string> = {
-  sans: 'var(--font-sans)',
-  serif: 'var(--font-serif)',
-  hand: 'var(--font-hand)',
-};
-
-type MoveOrigin =
-  | { x: number; y: number }
-  | { x1: number; y1: number; x2: number; y2: number };
-
-type DragState =
-  | { kind: 'move'; id: string; start: [number, number]; before: DocState; moved: boolean; origin: MoveOrigin }
-  | { kind: 'shape'; id: string; mode: InsertMode; start: [number, number] }
-  | { kind: 'draw'; id: string };
-
-function EditingTextArea({
-  value,
-  onChange,
-  onBlur,
-  style,
-  className,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  onBlur: () => void;
-  style: CSSProperties;
-  className: string;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    if (value === 'Type your text' || value === 'New note') el.select();
-    // Only on mount: do not steal the selection while typing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <textarea
-      ref={ref}
-      className={`annot-editing ${className}`}
-      style={style}
-      value={value}
-      spellCheck
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onBlur}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-      }}
-      onPointerDown={(event) => event.stopPropagation()}
-      onDoubleClick={(event) => event.stopPropagation()}
-    />
-  );
 }
 
 export default function PageView({
@@ -165,6 +107,8 @@ export default function PageView({
   shapeStyle,
   pendingImage,
   pendingSignature,
+  pdfTextSpans,
+  textEditable,
   formOverlays,
   getDocState,
   onSelect,
@@ -298,6 +242,41 @@ export default function PageView({
     };
   };
 
+  const beginPdfTextEdit = (span: PdfTextSpan) => {
+    const existing = annots.find((a) => a.type === 'pdftext' && a.sourceId === span.id);
+    if (existing) {
+      onSelect(existing.id);
+      onEdit(existing.id);
+      return;
+    }
+    const before = getDocState();
+    const sampled = sampleLineColors(canvasRef.current, span, rotation, W, H, display.width, display.height);
+    const id = uid('a');
+    const annot: Annot = {
+      id,
+      pageId: meta.id,
+      type: 'pdftext',
+      sourceId: span.id,
+      x: span.x,
+      y: span.baseline + span.descent * span.fontSize,
+      baseline: span.baseline,
+      w: estimateFittedWidth(span.text, span.fontSize, span.font, span.w + 1, Math.max(40, W - span.x - 4)),
+      h: (span.ascent - span.descent) * span.fontSize,
+      fontSize: span.fontSize,
+      font: span.font,
+      color: sampled.color,
+      background: sampled.background,
+      ascent: span.ascent,
+      descent: span.descent,
+      text: span.text,
+      original: span.text,
+    };
+    onAdd(annot);
+    onSelect(id);
+    onEdit(id, before);
+    onPlaced();
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     // Stop the browser's default mouse-down focus shift. Otherwise it can blur a
@@ -305,10 +284,54 @@ export default function PageView({
     if (insertMode !== 'select') event.preventDefault();
     const target = event.target as Element;
     const annotEl = target.closest('[data-annot-id]');
+    const handleEl = target.closest('[data-image-handle]');
+    const textEl = target.closest('[data-pdftext-id]');
     const [u, v] = toCanonical(event);
 
     if (insertMode === 'select') {
+      if (handleEl) {
+        const id = handleEl.getAttribute('data-image-for');
+        const annot = id ? annots.find((a) => a.id === id) : undefined;
+        if (!id || !annot || annot.type !== 'image') return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const before = getDocState();
+        if (handleEl.getAttribute('data-image-handle') === 'rotate') {
+          const center: [number, number] = [annot.x + annot.w / 2, annot.y + annot.h / 2];
+          dragRef.current = {
+            kind: 'rotate-image',
+            id,
+            center,
+            startAngle: Math.atan2(v - center[1], u - center[0]),
+            before,
+            moved: false,
+            origin: annot.rotation ?? 0,
+          };
+        } else {
+          const hx = Number(handleEl.getAttribute('data-handle-x'));
+          const hy = Number(handleEl.getAttribute('data-handle-y'));
+          dragRef.current = {
+            kind: 'resize-image',
+            id,
+            handleX: (hx < 0 ? -1 : 1) as -1 | 1,
+            handleY: (hy < 0 ? -1 : 1) as -1 | 1,
+            start: [u, v],
+            before,
+            moved: false,
+            origin: { x: annot.x, y: annot.y, w: annot.w, h: annot.h, rotation: annot.rotation ?? 0 },
+          };
+        }
+        return;
+      }
       if (!annotEl) {
+        if (textEditable && textEl) {
+          const span = pdfTextSpans.find((item) => item.id === textEl.getAttribute('data-pdftext-id'));
+          if (span) {
+            event.preventDefault();
+            beginPdfTextEdit(span);
+            return;
+          }
+        }
         onSelect(null);
         if (editingId) onEdit(null);
         return;
@@ -321,7 +344,7 @@ export default function PageView({
       if (editingId) onEdit(null);
       onSelect(id);
 
-      if (annot.type === 'draw') return;
+      if (annot.type === 'draw' || annot.type === 'pdftext') return;
       event.currentTarget.setPointerCapture(event.pointerId);
       dragRef.current = {
         kind: 'move',
@@ -334,6 +357,17 @@ export default function PageView({
             ? { x1: annot.x1, y1: annot.y1, x2: annot.x2, y2: annot.y2 }
             : { x: annot.x, y: annot.y },
       };
+      return;
+    }
+
+    if (insertMode === 'pdftext') {
+      if (textEl) {
+        const span = pdfTextSpans.find((item) => item.id === textEl.getAttribute('data-pdftext-id'));
+        if (span) {
+          event.preventDefault();
+          beginPdfTextEdit(span);
+        }
+      }
       return;
     }
 
@@ -528,12 +562,56 @@ export default function PageView({
         } as Partial<Annot>);
         return;
       }
-      if (annot.type === 'draw') return;
+      if (annot.type === 'draw' || annot.type === 'pdftext') return;
       const origin = drag.origin as { x: number; y: number };
+      if (annot.type === 'image' && annot.rotation) {
+        const rad = (annot.rotation * Math.PI) / 180;
+        const hw = (Math.abs(Math.cos(rad)) * annot.w + Math.abs(Math.sin(rad)) * annot.h) / 2;
+        const hh = (Math.abs(Math.sin(rad)) * annot.w + Math.abs(Math.cos(rad)) * annot.h) / 2;
+        const cx = clamp(origin.x + annot.w / 2 + dx, Math.min(hw, W / 2), Math.max(W - hw, W / 2));
+        const cy = clamp(origin.y + annot.h / 2 + dy, Math.min(hh, H / 2), Math.max(H - hh, H / 2));
+        onUpdate(drag.id, { x: cx - annot.w / 2, y: cy - annot.h / 2 } as Partial<Annot>);
+        return;
+      }
       const cdx = clamp(dx, -origin.x, Math.max(0, W - origin.x - annot.w));
       const height = annot.type === 'text' ? 0 : annot.h;
       const cdy = clamp(dy, -origin.y, Math.max(0, H - origin.y - height));
       onUpdate(drag.id, { x: origin.x + cdx, y: origin.y + cdy } as Partial<Annot>);
+      return;
+    }
+
+    if (drag.kind === 'resize-image') {
+      const annot = annots.find((a) => a.id === drag.id);
+      if (!annot || annot.type !== 'image') return;
+      const dx = u - drag.start[0];
+      const dy = v - drag.start[1];
+      const rad = (drag.origin.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const localDx = dx * cos + dy * sin;
+      const localDy = -dx * sin + dy * cos;
+      const minHalf = 7;
+      const halfW = Math.max(minHalf, drag.origin.w / 2 + drag.handleX * localDx);
+      const halfH = Math.max(minHalf, drag.origin.h / 2 + drag.handleY * localDy);
+      if (Math.abs(halfW - drag.origin.w / 2) < 0.15 && Math.abs(halfH - drag.origin.h / 2) < 0.15) return;
+      drag.moved = true;
+      const newW = Math.min(halfW * 2, W * 2.5);
+      const newH = Math.min(halfH * 2, H * 2.5);
+      const oldCx = drag.origin.x + drag.origin.w / 2;
+      const oldCy = drag.origin.y + drag.origin.h / 2;
+      const cx = oldCx + drag.handleX * (newW / 2 - drag.origin.w / 2) * cos - drag.handleY * (newH / 2 - drag.origin.h / 2) * sin;
+      const cy = oldCy + drag.handleX * (newW / 2 - drag.origin.w / 2) * sin + drag.handleY * (newH / 2 - drag.origin.h / 2) * cos;
+      onUpdate(drag.id, { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH } as Partial<Annot>);
+      return;
+    }
+
+    if (drag.kind === 'rotate-image') {
+      const angle = Math.atan2(v - drag.center[1], u - drag.center[0]);
+      let degreesValue = drag.origin + ((angle - drag.startAngle) * 180) / Math.PI;
+      if (event.shiftKey) degreesValue = Math.round(degreesValue / 15) * 15;
+      degreesValue = ((degreesValue + 180) % 360 + 360) % 360 - 180;
+      if (Math.abs(degreesValue - drag.origin) > 0.2) drag.moved = true;
+      onUpdate(drag.id, { rotation: degreesValue } as Partial<Annot>);
       return;
     }
 
@@ -570,7 +648,7 @@ export default function PageView({
     } catch {
       // Pointer capture may already be gone.
     }
-    if (drag.kind === 'move' && drag.moved) {
+    if ((drag.kind === 'move' || drag.kind === 'resize-image' || drag.kind === 'rotate-image') && drag.moved) {
       onCheckpoint(drag.before);
     }
     if (drag.kind === 'draw') {
@@ -594,13 +672,16 @@ export default function PageView({
     const id = annotEl?.getAttribute('data-annot-id');
     if (!id) return;
     const annot = annots.find((a) => a.id === id);
-    if (annot && (annot.type === 'text' || annot.type === 'note')) {
+    if (annot && (annot.type === 'text' || annot.type === 'note' || annot.type === 'pdftext')) {
       onSelect(id);
       onEdit(id);
     }
   };
 
   const selectedAnnot = selectedId ? annots.find((a) => a.id === selectedId) : undefined;
+  const editedSourceIds = new Set(
+    annots.filter((a) => a.type === 'pdftext').map((a) => (a as { sourceId: string }).sourceId),
+  );
   const actionPosition = (() => {
     if (!selectedAnnot) return null;
     if (selectedAnnot.type === 'line') {
@@ -615,13 +696,28 @@ export default function PageView({
         y: Math.min(...selectedAnnot.points.map((p) => p[1])) * zoom,
       };
     }
+    if (selectedAnnot.type === 'pdftext') {
+      return {
+        x: (selectedAnnot.x + selectedAnnot.w) * zoom,
+        y: (selectedAnnot.baseline - selectedAnnot.ascent * selectedAnnot.fontSize) * zoom,
+      };
+    }
+    if (selectedAnnot.type === 'image' && selectedAnnot.rotation) {
+      const rad = (selectedAnnot.rotation * Math.PI) / 180;
+      const hw = (Math.abs(Math.cos(rad)) * selectedAnnot.w + Math.abs(Math.sin(rad)) * selectedAnnot.h) / 2;
+      const hh = (Math.abs(Math.sin(rad)) * selectedAnnot.w + Math.abs(Math.cos(rad)) * selectedAnnot.h) / 2;
+      return {
+        x: (selectedAnnot.x + selectedAnnot.w / 2 + hw) * zoom,
+        y: (selectedAnnot.y + selectedAnnot.h / 2 - hh) * zoom,
+      };
+    }
     return { x: (selectedAnnot.x + selectedAnnot.w) * zoom, y: selectedAnnot.y * zoom };
   })();
 
   const cursorClass =
     insertMode === 'select'
       ? ''
-      : insertMode === 'text'
+      : insertMode === 'text' || insertMode === 'pdftext'
         ? 'cursor-text'
         : insertMode === 'note'
           ? 'cursor-copy'
@@ -661,6 +757,25 @@ export default function PageView({
         <div className="page-hit" aria-hidden="true" />
 
         <div className="annot-plane" style={planeStyle}>
+          {/* Clickable lines of original PDF text. Hidden when a line has an in-place edit. */}
+          {textEditable &&
+            pdfTextSpans
+              .filter((span) => !editedSourceIds.has(span.id))
+              .map((span) => (
+                <div
+                  key={span.id}
+                  data-pdftext-id={span.id}
+                  className={`pdf-text-hit ${insertMode === 'pdftext' ? 'is-guided' : ''}`}
+                  style={{
+                    left: span.x * zoom,
+                    top: span.y * zoom,
+                    width: Math.max(4, span.w) * zoom,
+                    height: Math.max(4, span.h) * zoom,
+                  }}
+                  title="Click to rewrite this text"
+                />
+              ))}
+
           {/* Form field previews sit under the user's own annotations. */}
           {formOverlays.map((field) => (
             <div
@@ -693,6 +808,43 @@ export default function PageView({
           {annots.map((a) => {
             const selected = a.id === selectedId;
             const cls = `annot ${selected ? 'is-selected' : ''}`;
+
+            if (a.type === 'pdftext') {
+              const top = a.baseline - a.ascent * a.fontSize;
+              const boxH = (a.ascent - a.descent) * a.fontSize;
+              const style: CSSProperties = {
+                left: a.x * zoom,
+                top: top * zoom,
+                width: a.w * zoom,
+                height: boxH * zoom,
+                background: a.background,
+                color: a.color,
+                fontFamily: FONT_CSS[a.font],
+                fontSize: a.fontSize * zoom,
+                lineHeight: `${boxH * zoom}px`,
+              };
+              if (editingId === a.id) {
+                return (
+                  <EditingTextArea
+                    key={a.id}
+                    className="annot-pdftext"
+                    style={style}
+                    value={a.text}
+                    onChange={(value) => {
+                      const maxW = Math.max(40, W - a.x - 4);
+                      const w = estimateFittedWidth(value, a.fontSize, a.font, a.w, maxW);
+                      onUpdate(a.id, { text: value, w } as Partial<Annot>);
+                    }}
+                    onBlur={() => onEdit(null)}
+                  />
+                );
+              }
+              return (
+                <div key={a.id} data-annot-id={a.id} className={`${cls} annot-pdftext`} style={style}>
+                  {a.text || ' '}
+                </div>
+              );
+            }
 
             if (a.type === 'highlight') {
               return (
@@ -834,6 +986,8 @@ export default function PageView({
                     width: a.w * zoom,
                     height: a.h * zoom,
                     opacity: a.opacity,
+                    transform: `rotate(${a.rotation ?? 0}deg) scaleX(${a.flipH ? -1 : 1}) scaleY(${a.flipV ? -1 : 1})`,
+                    transformOrigin: 'center',
                   }}
                 />
               );
@@ -862,7 +1016,7 @@ export default function PageView({
                 );
               }
               return (
-                <div key={a.id} data-annot-id={a.id} className={`${cls} annot-text`} style={style}>
+                <div key={a.id} data-annot-id={a.id} className={`${cls} annot annot-text`} style={style}>
                   {a.text || ' '}
                 </div>
               );
@@ -899,41 +1053,18 @@ export default function PageView({
             );
           })}
 
+          {selectedAnnot?.type === 'image' && insertMode === 'select' && editingId !== selectedAnnot.id && (
+            <ImageHandles annot={selectedAnnot} zoom={zoom} />
+          )}
+
           {selectedAnnot && actionPosition && editingId !== selectedAnnot.id && (
-            <div
-              className="annot-actions"
-              style={{ left: actionPosition.x, top: Math.max(6, actionPosition.y - 34) }}
-              onPointerDown={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
-            >
-              {(selectedAnnot.type === 'text' || selectedAnnot.type === 'note') && (
-                <button
-                  type="button"
-                  title="Edit text (or double-click)"
-                  aria-label="Edit text"
-                  onClick={() => onEdit(selectedAnnot.id)}
-                >
-                  <Pencil size={12.5} />
-                </button>
-              )}
-              <button
-                type="button"
-                title="Duplicate"
-                aria-label="Duplicate"
-                onClick={() => onDuplicate(selectedAnnot.id)}
-              >
-                <Copy size={12.5} />
-              </button>
-              <button
-                type="button"
-                title="Delete (Del)"
-                aria-label="Delete"
-                className="is-danger"
-                onClick={() => onDelete(selectedAnnot.id)}
-              >
-                <Trash2 size={12.5} />
-              </button>
-            </div>
+            <AnnotationActions
+              annot={selectedAnnot}
+              position={actionPosition}
+              onEdit={onEdit}
+              onDuplicate={onDuplicate}
+              onDelete={onDelete}
+            />
           )}
         </div>
       </div>
