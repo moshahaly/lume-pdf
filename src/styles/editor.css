@@ -907,6 +907,158 @@
   color: #ff9d8d;
 }
 
+/* Clickable original PDF text lines for in-place rewriting */
+.pdf-text-hit {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: text;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pdf-text-hit:hover,
+.pdf-text-hit.is-guided {
+  background: rgba(255, 106, 61, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 106, 61, 0.5);
+}
+
+.pdf-text-hit.is-guided {
+  background: rgba(255, 106, 61, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 106, 61, 0.34);
+}
+
+.annot-pdftext {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  outline: none;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.annot-pdftext.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.annot-editing.annot-pdftext {
+  z-index: 6;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  outline: none;
+  overflow: hidden;
+  resize: none;
+  box-shadow: 0 0 0 3px rgba(255, 106, 61, 0.18), 0 8px 22px rgba(0, 0, 0, 0.18);
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+  user-select: text;
+  cursor: text;
+  touch-action: auto;
+}
+
+/* Selected image frame and handles */
+.image-frame {
+  position: absolute;
+  z-index: 8;
+  pointer-events: none;
+  transform-origin: center;
+}
+
+.image-rotate-stem {
+  position: absolute;
+  left: 50%;
+  top: -27px;
+  width: 1.5px;
+  height: 27px;
+  background: var(--accent);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.image-handle {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.image-handle-corner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  background: #fffdf9;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+}
+
+.image-handle-corner::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+.image-handle-corner.is-nw {
+  left: -7px;
+  top: -7px;
+  cursor: nwse-resize;
+}
+
+.image-handle-corner.is-ne {
+  right: -7px;
+  top: -7px;
+  cursor: nesw-resize;
+}
+
+.image-handle-corner.is-se {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.image-handle-corner.is-sw {
+  left: -7px;
+  bottom: -7px;
+  cursor: nesw-resize;
+}
+
+.image-handle-rotate {
+  left: 50%;
+  top: -40px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  margin-left: -11.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #21130c;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.38);
+  cursor: grab;
+}
+
+.image-handle-rotate:active {
+  cursor: grabbing;
+}
+
+.image-handle-rotate::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
 /* Form value previews inside the annotation plane */
 .form-overlay {
   position: absolute;
@@ -1308,6 +1460,13 @@
   line-height: 1.5;
 }
 
+/* Mobile-only chrome is hidden on desktop. */
+.mobile-dock,
+.mobile-sheet-grip,
+.mobile-tool-tabs {
+  display: none;
+}
+
 /* -------------------------------------------------------------- Responsive */
 
 @media (max-width: 1180px) {
@@ -1434,19 +1593,205 @@
     bottom: 11px;
   }
 
-  .editor-body > .tool-panel {
-    left: 56px;
-    width: min(306px, calc(100vw - 62px));
-  }
-
+  /* Phones: no side rail. Tools live in a floating bottom sheet above a compact dock. */
   .tool-rail {
-    width: 56px;
-    padding: 8px 3px;
+    display: none;
   }
 
-  .rail-item {
-    width: 48px;
-    font-size: 8px;
+  .editor-body > .tool-panel {
+    position: absolute;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    width: auto;
+    max-height: min(58dvh, 560px);
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 20px;
+    box-shadow: 0 -18px 54px rgba(0, 0, 0, 0.52);
+    animation: mobile-sheet-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .editor-body > .tool-panel.tool-panel-ask {
+    height: min(58dvh, 560px);
+  }
+
+  @keyframes mobile-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .mobile-sheet-grip {
+    display: flex;
+    justify-content: center;
+    flex: none;
+    padding: 7px 0 4px;
+    background: #fbf8f2;
+  }
+
+  .mobile-sheet-grip span {
+    width: 36px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(21, 24, 29, 0.18);
+  }
+
+  .mobile-tool-tabs {
+    display: flex;
+    flex: none;
+    gap: 5px;
+    padding: 2px 10px 9px;
+    overflow-x: auto;
+    background: #fbf8f2;
+    border-bottom: 1px solid var(--line);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-tool-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-tool-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    height: 34px;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: #fffdf9;
+    color: #5e5a53;
+    font-size: 10.5px;
+    font-weight: 750;
+    white-space: nowrap;
+    scroll-snap-align: center;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .mobile-tool-tab.is-active {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #fbf8f2;
+  }
+
+  .mobile-tool-tab.is-active svg {
+    color: var(--accent);
+  }
+
+  .editor .zoom-dock {
+    display: none;
+  }
+
+  .mobile-dock {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    z-index: 34;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    background: rgba(21, 24, 29, 0.95);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+    color: #e7e3db;
+    backdrop-filter: blur(16px);
+  }
+
+  .mobile-tools-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: none;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f3efe7;
+    font-size: 11px;
+    font-weight: 750;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .mobile-tools-btn.is-active {
+    background: var(--accent);
+    color: #21130c;
+  }
+
+  .mobile-dock-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    flex: none;
+  }
+
+  .mobile-dock-group > button {
+    display: grid;
+    place-items: center;
+    width: 29px;
+    height: 34px;
+    border-radius: 9px;
+    color: #d3d6dc;
+    transition: background-color 130ms ease, color 130ms ease;
+  }
+
+  .mobile-dock-group > button:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+
+  .mobile-dock-group > button:disabled {
+    opacity: 0.28;
+  }
+
+  .mobile-dock-page {
+    min-width: 30px;
+    color: #f1ede5;
+    font-size: 10.5px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .mobile-dock-group > button.mobile-dock-zoom {
+    width: 42px;
+    color: #e9e5dd;
+    font-size: 10px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .canvas-hud .hud-btn {
+    display: none;
+  }
+
+  .canvas-hud .insert-pill:not(.is-active) {
+    display: none;
+  }
+
+  .pages-scroll {
+    padding-bottom: 132px;
+  }
+
+  .toast {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
   .search-pop {
@@ -1455,7 +1800,7 @@
   }
 
   .toast {
-    bottom: 70px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
   .boot-card {
