@@ -21,6 +21,7 @@ import {
   Search,
   Sparkles,
   Undo2,
+  Wrench,
   X,
   ZoomIn,
   ZoomOut,
@@ -34,6 +35,7 @@ import type {
   DrawStyle,
   InsertMode,
   PageMeta,
+  PdfTextSpan,
   TextStyle,
   ToolId,
 } from '../types';
@@ -68,6 +70,8 @@ export interface EditorViewProps {
   shapeStyle: { stroke: string; fill: string | null; strokeWidth: number; opacity: number };
   pendingImage: { dataUrl: string; width: number; height: number } | null;
   signature: { dataUrl: string; width: number; height: number } | null;
+  pdfTextFor: (meta: PageMeta) => PdfTextSpan[];
+  textEditable: boolean;
   formOverlaysFor: (meta: PageMeta) => FormOverlayItem[];
   getDocState: () => DocState;
   handleEdit: (id: string | null, baseline?: DocState) => void;
@@ -143,6 +147,8 @@ export default function EditorView({
   shapeStyle,
   pendingImage,
   signature,
+  pdfTextFor,
+  textEditable,
   formOverlaysFor,
   getDocState,
   handleEdit,
@@ -232,6 +238,8 @@ export default function EditorView({
       </div>
     );
   }
+
+
 
   return (
     <div className="editor">
@@ -422,6 +430,8 @@ export default function EditorView({
                   shapeStyle={shapeStyle}
                   pendingImage={pendingImage}
                   pendingSignature={signature}
+                  pdfTextSpans={pdfTextFor(meta)}
+                  textEditable={textEditable}
                   formOverlays={formOverlaysFor(meta)}
                   getDocState={getDocState}
                   onSelect={setSelectedId}
@@ -469,6 +479,53 @@ export default function EditorView({
             <button type="button" onClick={fitWidth} title="Fit page width" aria-label="Fit page width">
               <Maximize size={15} />
             </button>
+          </div>
+
+          <div className="mobile-dock" role="toolbar" aria-label="Tools, pages, and zoom">
+            <button
+              type="button"
+              className={`mobile-tools-btn ${panelOpen ? 'is-active' : ''}`}
+              onClick={() => setPanelOpen((open) => !open)}
+              aria-expanded={panelOpen}
+              aria-label={panelOpen ? 'Hide tools' : 'Show tools'}
+            >
+              <Wrench size={15} />
+              <span>{panelOpen ? 'Hide' : 'Tools'}</span>
+            </button>
+            <div className="mobile-dock-group">
+              <button
+                type="button"
+                onClick={() => jumpToPosition(currentPosition - 1)}
+                disabled={currentPosition <= 0}
+                title="Previous page"
+                aria-label="Previous page"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="mobile-dock-page">
+                {currentPosition + 1}/{pages.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => jumpToPosition(currentPosition + 1)}
+                disabled={currentPosition >= pages.length - 1}
+                title="Next page"
+                aria-label="Next page"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+            <div className="mobile-dock-group">
+              <button type="button" onClick={() => zoomBy(-0.15)} title="Zoom out" aria-label="Zoom out">
+                <ZoomOut size={15} />
+              </button>
+              <button type="button" className="mobile-dock-zoom" onClick={fitWidth} title="Fit page width">
+                {zoomPercent}%
+              </button>
+              <button type="button" onClick={() => zoomBy(0.15)} title="Zoom in" aria-label="Zoom in">
+                <ZoomIn size={15} />
+              </button>
+            </div>
           </div>
         </main>
       </div>
